@@ -62,6 +62,8 @@ public struct Settings: Codable, Sendable, Equatable {
     /// Every this many hours the watcher takes a full look at the watched folders (new rules and earned
     /// trust apply to files it passed over before). 0 = never. The person picks it in Settings.
     public var lookHours: Double
+    /// Full looks wait until the Mac is plugged in (new files are still sorted on battery).
+    public var lookOnlyCharging: Bool
     /// The watcher only tidies files added after this (set the first time it runs).
     public var watchSince: Date?
     /// Built-in defaults bundle: default | student | professional | minimal (see Presets.swift).
@@ -74,7 +76,7 @@ public struct Settings: Codable, Sendable, Equatable {
             documentsDir: p("Documents"), downloadsDir: p("Downloads"), desktopDir: p("Desktop"),
             picturesDir: p("Pictures"), moviesDir: p("Movies"), musicDir: p("Music"),
             graceSeconds: 300, trust: .balanced, groupThreshold: 3, paused: false, brain: "auto",
-            style: .auto, maxDepth: 2, steady: true, lookHours: 3, watchSince: nil, preset: "default")
+            style: .auto, maxDepth: 2, steady: true, lookHours: 3, lookOnlyCharging: true, watchSince: nil, preset: "default")
     }
 
     /// Directories Neatly may move files into or out of. Nothing outside these is ever touched.

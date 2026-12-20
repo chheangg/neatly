@@ -130,8 +130,9 @@ public final class Watcher: @unchecked Sendable {
     public func lookIfDue(now: Date = Date()) async -> LookSummary? {
         let h = engine.settings.lookHours
         guard h > 0, !engine.settings.paused, !ProcessInfo.processInfo.isLowPowerModeEnabled else { return nil }
+        if engine.settings.lookOnlyCharging && !Power.onCharger { return nil }   // waits for the charger; still due then
         if let last = LookSummary.last(engine), now.timeIntervalSince(last.time) < h * 3600 { return nil }
-        return await look(now: now)
+        return await Power.stayAwake("Neatly is taking a full look at your folders") { await look(now: now) }
     }
 
     /// A full look: every rested loose file in the watched folders is planned again, so rules added

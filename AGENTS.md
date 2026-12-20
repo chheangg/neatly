@@ -140,6 +140,9 @@ Documents are seen without bursts of model calls.
 Scheduled look (`settings.lookHours`, default 3, 0 = off; the person picks it in Settings; `look` tool): the
 watcher re-plans every rested loose file in the watched folders, so new rules and earned trust apply to files
 it passed over. Writes `look.json`; the app turns a look that did something into one notification.
+Battery: with `lookOnlyCharging` (default on; Settings "Only while charging") a due look waits until the Mac
+is plugged in (`Power.onCharger`); while a look runs, `Power.stayAwake` holds an idle-sleep assertion so it
+isn't cut off, released when it ends. Nothing runs while the Mac sleeps, and Neatly never wakes it.
 Files that were already there before `watchSince` are only ever proposed by look and steady mode
 (`Watcher.holdingOldFiles`); new arrivals are done when sure.
 

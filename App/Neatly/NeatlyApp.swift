@@ -44,6 +44,8 @@ struct SettingsView: View {
                 Text("Day").tag(24.0)
                 Text("Never").tag(0.0)
             }
+            Toggle("Only while charging", isOn: Binding(get: { store.settings.lookOnlyCharging }, set: { v in store.update { $0.lookOnlyCharging = v } }))
+                .help("Full looks wait until your Mac is plugged in. New files are still sorted on battery.")
             LabeledContent("Last look") {
                 HStack {
                     Text(store.lastLook.map { "\($0.time.formatted(.relative(presentation: .named))) · tidied \($0.tidied), \($0.waiting) waiting" } ?? "Not yet")

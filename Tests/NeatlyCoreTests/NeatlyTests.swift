@@ -19,6 +19,7 @@ struct Sandbox {
         engine = try Engine(paths: AppPaths(home: root.appendingPathComponent("state")), decider: .some(decider))
         var settings = Settings.defaults(home: home)
         settings.style = style; settings.groupThreshold = threshold; settings.brain = "heuristic"
+        settings.lookOnlyCharging = false   // tests don't depend on this Mac's charger
         try engine.settingsStore.save(settings)
     }
 
@@ -66,6 +67,23 @@ struct Sandbox {
 
     @Test func sanitize() {
         #expect(NameQuality.sanitize("  a/b:c\n d  ") == "a b c d")
+    }
+}
+
+@Suite(.serialized) struct PowerTests {
+    @Test func fullLooksWaitForTheCharger() async throws {
+        let sb = try Sandbox()
+        try sb.file("Downloads/Acme invoice 2291.txt", "Invoice. Amount due $45")
+        var on = sb.s; on.lookOnlyCharging = true; try sb.engine.settingsStore.save(on)
+        let w = Watcher(engine: sb.engine, interval: 1); w.log = { _ in }
+        Power.override = false
+        #expect(await w.lookIfDue() == nil, "on battery: waits")
+        Power.override = true
+        #expect(await w.lookIfDue() != nil, "plugged in: looks")
+        var st = sb.s; st.lookOnlyCharging = false; try sb.engine.settingsStore.save(st)
+        Power.override = false
+        #expect(await w.lookIfDue(now: Date().addingTimeInterval(4 * 3600)) != nil, "setting off: looks on battery too")
+        Power.override = nil
     }
 }
 
