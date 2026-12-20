@@ -12,8 +12,8 @@ packages:
 settings:
   base:
     SWIFT_VERSION: "6.0"
-    MARKETING_VERSION: "0.4.0"
-    CURRENT_PROJECT_VERSION: "2"
+    MARKETING_VERSION: "0.4.1"
+    CURRENT_PROJECT_VERSION: "3"
     CODE_SIGN_STYLE: Automatic
     CODE_SIGN_IDENTITY: "-"
     ENABLE_HARDENED_RUNTIME: YES
@@ -38,6 +38,9 @@ targets:
         INFOPLIST_KEY_CFBundleDisplayName: Neatly
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.productivity
         INFOPLIST_KEY_NSHumanReadableCopyright: "© 2026 Evan Ly"
+        INFOPLIST_KEY_NSDownloadsFolderUsageDescription: "Neatly renames and files new downloads into your own folders. Everything stays on your Mac and can be undone."
+        INFOPLIST_KEY_NSDesktopFolderUsageDescription: "Neatly tidies files on your Desktop into your own folders. Everything stays on your Mac and can be undone."
+        INFOPLIST_KEY_NSDocumentsFolderUsageDescription: "Neatly learns how you organize Documents so it can put new files where you would. Nothing leaves your Mac."
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         ENABLE_APP_SANDBOX: NO

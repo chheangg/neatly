@@ -29,7 +29,14 @@ final class Store {
     var actorFilter: String?
 
     init() {
-        do { engine = try Engine() } catch { fatalError("Neatly state unavailable: \(error)") }
+        do { engine = try Engine() } catch {
+            // Say why instead of vanishing at launch.
+            let a = NSAlert()
+            a.messageText = "Neatly can't open its data"
+            a.informativeText = "\(error)\n\nIt lives in ~/Library/Application Support/Neatly. Check that the folder exists and isn't locked, then open Neatly again."
+            a.runModal()
+            exit(1)
+        }
         settings = engine.settings
         refresh()
         // Pick up what the watcher and agents do while the window is open.
@@ -45,15 +52,32 @@ final class Store {
         settings = engine.settings
         rules = engine.rules.all()
         suggestions = Corrections(journal: engine.journal).suggestions(existing: rules)
-        serviceRunning = WatchService(paths: engine.paths).isRunning
         let p = engine.plans.pending()
         if p.items != pending?.items { pending = p }
         pendingCount = p.items.count
-        leftByRoot = Self.leftByRoot(engine)
-        olderLeft = leftByRoot.values.reduce(0, +)
         let look = LookSummary.last(engine)
         if look != lastLook { lastLook = look; if let look { notify(look) } }
+        // The slow parts (asking launchd, listing every watched folder) run off the main thread,
+        // so a big Downloads folder never makes the window stutter every few seconds.
+        guard !refreshingSlow else { return }
+        refreshingSlow = true
+        let engine = engine
+        Task.detached(priority: .utility) {
+            let running = WatchService(paths: engine.paths).isRunning
+            let left = Store.leftByRoot(engine)
+            let blocked = Set(engine.settings.watchRoots.filter { Store.cantRead($0) })
+            await MainActor.run {
+                if blocked != self.blockedRoots { self.blockedRoots = blocked }
+                self.serviceRunning = running
+                if left != self.leftByRoot { self.leftByRoot = left }
+                self.olderLeft = left.values.reduce(0, +)
+                self.refreshingSlow = false
+            }
+        }
     }
+    private var refreshingSlow = false
+    /// Watched folders macOS hasn't let Neatly into.
+    var blockedRoots: Set<String> = []
 
     // MARK: Watched folders (the person's list; the preset only suggests)
 
@@ -409,7 +433,17 @@ final class Store {
     func removeRule(_ r: Rule) { run { _ = try self.engine.rules.remove(id: r.id) } }
 
     /// Loose files in the watched folders steady mode hasn't looked at yet.
-    static func leftByRoot(_ engine: Engine) -> [String: Int] {
+    static func openFilesPrivacy() {
+        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders")!)
+    }
+
+    /// macOS hasn't let Neatly into this folder (the person said Don't Allow, or never answered).
+    nonisolated static func cantRead(_ root: String) -> Bool {
+        do { _ = try FileManager.default.contentsOfDirectory(atPath: root); return false }
+        catch { return (error as NSError).code == NSFileReadNoPermissionError }
+    }
+
+    nonisolated static func leftByRoot(_ engine: Engine) -> [String: Int] {
         let s = engine.settings
         let decided = (try? JSONDecoder().decode(Set<String>.self, from: Data(contentsOf: engine.paths.home.appendingPathComponent("watched.json")))) ?? []
         let policy = SafetyPolicy(allowedRoots: s.allowedRoots)
@@ -484,9 +518,10 @@ final class Store {
             try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
             try? JSONEncoder().encode(SpaceCache(report: r, measured: now)).write(to: file, options: .atomic)
             await MainActor.run {
-                // Only show it if the person is still looking at this folder.
-                if (self.spaceRoot ?? Self.spaceHome) == target { self.space = r; self.spaceMeasured = now }
                 self.spaceLoading = false
+                // Only show it if the person is still looking at this folder; otherwise measure the one they picked.
+                if (self.spaceRoot ?? Self.spaceHome) == target { self.space = r; self.spaceMeasured = now }
+                else if self.space == nil { self.loadSpace() }
             }
         }
     }

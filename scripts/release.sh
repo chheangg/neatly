@@ -16,7 +16,7 @@ SIGN="${IDENTITY:--}"
 echo "release: signing $VERSION with ${IDENTITY:-ad hoc (no Developer ID)}"
 # Inside out: the bundled CLI first, then the app. Hardened runtime + timestamp are what notarization wants.
 [ -n "$IDENTITY" ] && TS="--timestamp" || TS=""
-codesign --force --options runtime $TS --sign "$SIGN" "$APP/Contents/Helpers/neatly"
+codesign --force --options runtime $TS --identifier app.neatly.cli --sign "$SIGN" "$APP/Contents/Helpers/neatly"
 codesign --force --options runtime $TS --sign "$SIGN" "$APP"
 codesign --verify --deep --strict "$APP" && echo "release: signature ok"
 mkdir -p dist

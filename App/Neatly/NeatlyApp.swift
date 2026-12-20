@@ -34,7 +34,7 @@ struct SettingsView: View {
     static func wait(_ s: Double) -> String { s >= 3600 ? "waits \(Int(s / 3600)) hour\(s >= 7200 ? "s" : "")" : "waits \(Int(max(1, s / 60))) min" }
     var body: some View {
         Form {
-            Toggle("Watch Downloads and Desktop", isOn: Binding(get: { store.serviceRunning }, set: { store.setStartAtLogin($0) }))
+            Toggle("Watch in the background", isOn: Binding(get: { store.serviceRunning }, set: { store.setStartAtLogin($0) }))
             Toggle("Tidy older files, one at a time", isOn: Binding(get: { store.settings.steady }, set: { v in store.update { $0.steady = v } }))
             Picker("Take a full look every", selection: Binding(get: { store.settings.lookHours }, set: { v in store.update { $0.lookHours = v } })) {
                 Text("Hour").tag(1.0)
@@ -83,7 +83,11 @@ struct SettingsView: View {
                     }
                 }
             }
-            LabeledContent("Intelligence", value: ModelDecider.availability == "available" ? "Apple Intelligence" : "Basic (Apple Intelligence off)")
+            // The brain setting, visible (no hidden state): Apple Intelligence when it's on, or always the basic rules.
+            Picker("Intelligence", selection: Binding(get: { store.settings.brain }, set: { v in store.update { $0.brain = v } })) {
+                Text(ModelDecider.availability == "available" ? "Apple Intelligence" : "Apple Intelligence (off on this Mac: basic for now)").tag("auto")
+                Text("Basic rules only").tag("heuristic")
+            }
         }
         .formStyle(.grouped)
         .frame(width: 480)
@@ -95,7 +99,7 @@ struct MenuBarView: View {
     @Environment(Store.self) var store
     @Environment(\.openWindow) var openWindow
     var body: some View {
-        ForEach(store.entries.prefix(5)) { e in
+        ForEach(store.entries.filter { !$0.undone }.prefix(5)) { e in
             Button("\(e.name)  →  \(e.folder)") { store.reveal(e.to) }
         }
         if !store.entries.isEmpty { Divider() }

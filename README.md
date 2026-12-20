@@ -24,7 +24,7 @@ It sorts your Mac by itself, and every rule is yours to change: from the app, in
 
 Everyone files differently, so Neatly's defaults are only a starting point. If it puts something in the wrong place, don't live with it: let a stronger AI tune it to you.
 
-1. Connect your agent (Claude Code, Claude Desktop, Cursor…) to `neatly mcp`, or use **Connect AI** in the app.
+1. Connect your agent: **Connect AI** in the app (one click for Claude Code, a snippet for Claude Desktop, Cursor and VS Code), or point it at `/Applications/Neatly.app/Contents/Helpers/neatly mcp`.
 2. Say: **"Use Neatly's tune tool and fine-tune it to my folders."**
 
 The `tune` tool hands the agent a playbook. It looks through your folders, measures how often Neatly would file things where *you* would (`eval`), then writes your words (course codes, clients, projects), your rules and your own preset. It cleans up what's loose, shows you the list first, and measures again. You see every rule in the app, every move in Activity under the agent's name, and Undo reverses any of it.
@@ -42,16 +42,19 @@ A real run on a student's Mac: 3 rules (school records → `School/Documents`, p
 
 ## Install
 
-1. Download `Neatly.dmg` from [Releases](../../releases/latest) and drag Neatly to Applications.
-2. First open only: **System Settings → Privacy & Security → Open Anyway** (it's a free app without Apple's paid signing).
-3. Turn on Apple Intelligence for the smart part. Without it Neatly still works, with simpler rules.
+1. Download `Neatly-<version>.dmg` from [Releases](../../releases/latest) and drag Neatly to Applications.
+2. First open only: **System Settings → Privacy & Security → Open Anyway** (it's a free app without Apple's paid signing). If macOS ever offers *Move to Trash* for Neatly, choose **Done** instead, then run `xattr -dr com.apple.quarantine /Applications/Neatly.app` in Terminal.
+3. When macOS asks whether Neatly may use Downloads, Desktop or Documents, choose **Allow**.
+4. Turn on Apple Intelligence for the smart part. Without it Neatly still works, with simpler rules.
+
+Needs macOS 26 on Apple silicon.
 
 ## Build it yourself
 
 Needs Xcode 26 and `brew install xcodegen`.
 
 ```sh
-git clone https://github.com/<you>/neatly && cd neatly
+git clone https://github.com/chheangg/neatly && cd neatly
 scripts/app.sh release     # build/Build/Products/Release/Neatly.app
 scripts/check.sh           # build + tests
 ```
@@ -60,9 +63,10 @@ A build from source opens without any warning.
 
 ## For agents
 
-Neatly is also a CLI and an MCP server: every capability is one tool.
+Neatly is also a CLI and an MCP server: every capability is one tool. The app carries the command-line tool inside it:
 
 ```sh
+ln -s /Applications/Neatly.app/Contents/Helpers/neatly /usr/local/bin/neatly   # optional: put it on your PATH
 neatly help        # every tool
 neatly mcp         # stdio MCP server (Claude, Cursor, Copilot…)
 ```

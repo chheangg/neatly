@@ -87,6 +87,15 @@ share a folder; the model's category word doesn't count as a folder-name match (
 for anything called finance); synonyms ("Math"/"Mathematics") reuse one folder; the watcher only takes
 files, never folders.
 
+From the pre-release audit (each has a test in the Audit* suites): keywords match whole words only
+("irs" is not in "first"); Personal needs real evidence (ID words, the owner's name, a record word in the
+name); months, years, FY and COVID are not course codes; heuristic titles never quote file text; undo only
+removes a folder that is still an empty folder (`Executor.removeEmptyFolder`, rmdir(2)); a move whose
+journal row can't be written is moved back; new folders are checked on their real (symlink-resolved) path
+before anything is made; neatly-ignore on a watched root protects the whole root; tool arguments are
+checked against each tool's declared params in `Engine.checked` (unknown names, wrong types, bad numbers
+are errors); user regexes go through `Rule.safePattern`.
+
 ## How Neatly decides: five signals (read this before adding a rule)
 
 1. **The person said so**: their rules, plan options, and learned homes from their corrections. Always win.
@@ -131,9 +140,12 @@ Documents are seen without bursts of model calls.
 Scheduled look (`settings.lookHours`, default 3, 0 = off; the person picks it in Settings; `look` tool): the
 watcher re-plans every rested loose file in the watched folders, so new rules and earned trust apply to files
 it passed over. Writes `look.json`; the app turns a look that did something into one notification.
+Files that were already there before `watchSince` are only ever proposed by look and steady mode
+(`Watcher.holdingOldFiles`); new arrivals are done when sure.
 
 Steady mode (`settings.steady`, default on; no schedules, the owner turned overnight off): each idle
-tick the watcher takes ONE older loose file from the watched folders (newest first), plans it, applies
+tick the watcher takes ONE older loose file that has rested (its folder's rest time since it was added
+and last modified) from the watched folders (newest first), plans it, applies
 what trust allows, and puts the rest in the pending plan (`plans/pending.json`, `pending` tool,
 `apply plan_id=pending`). The app's Tidy opens pending instantly; "Look at Everything" does a full scan.
 Documents misfits and folder regrouping are never done in the background.
@@ -148,7 +160,7 @@ Category-only clusters must agree (`Planner.groupAgrees`). Every action stores `
 
 Rounds (`reorganize` tool; app "Look at Everything"): one round = file loose top-level Documents files,
 take out misfits, tuck subject folders under School/Personal (never companies/projects). All proposed.
-After the person applies a round, the app looks again (round+1, max 3) because the new structure enables
+After the person applies a round, the app looks again (round+1, max 5) because the new structure enables
 more; it stops when a round finds nothing. Unchecked items are remembered (`dismissed`, `Plan.skipKey`)
 and never proposed again, so rounds converge. Offloaded iCloud files can move within iCloud only and
 never seed new groups (nothing to read). A correction only counts if no Neatly action put the file there
@@ -162,7 +174,7 @@ CLI or any MCP agent (`tune` gives a capable agent the fine-tuning playbook: lea
 everything else is a suggestion (`pending`, app Suggestions with "Review N" in the toolbar). There is no
 blind "do it all" button.
 
-## Roadmap (see the design canvas: doop.design/c/zpKt7xGNNn)
+## Roadmap
 
 - v0.1 (done): core, CLI, MCP, watcher, journal, rules, tests
 - v0.2 (done): presets, content reading + OCR, login watcher, SwiftUI app (Activity grid/list, Space, Rules, Recent, Connect AI, Tidy preview, onboarding, menu bar, settings)

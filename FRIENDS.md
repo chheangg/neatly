@@ -14,23 +14,25 @@ every change can be undone.**
 
 1. Open `Neatly-x.y.z.dmg` and drag Neatly to Applications.
 2. Open Neatly. If macOS says it can't check it for malware: open **System Settings → Privacy & Security**,
-   scroll down, click **Open Anyway** next to Neatly. (Only needed once, and only for test builds.)
-3. Pick which folders to watch and a starting style. When macOS asks whether Neatly may access your
-   Downloads / Desktop / Documents, choose **Allow**.
-4. Choose **Preview Tidy** to see what it would do before anything moves, or **Only New Files**.
+   scroll down, click **Open Anyway** next to Neatly. (Only needed once.) If it offers **Move to Trash**,
+   choose **Done** instead.
+3. Pick which folders Neatly looks after, then **Just do it** or **Ask me first**. When macOS asks whether
+   Neatly may access your Downloads / Desktop / Documents, choose **Allow**.
+4. **Sort Them Now** shows every move and new name before anything changes; **Not Now** leaves what's
+   already there alone (Neatly will only suggest moves for those).
 
 ## Using it
 
 - Neatly does what it's sure about by itself. Everything else waits in **Suggestions**: approve what you
   like, uncheck what you don't (it won't ask again).
 - **Activity** shows every change and why. **Undo All** puts the last batch back.
-- **Rules** holds the preset (the defaults) and your own rules. Presets are files you can edit and share.
+- **Rules** holds your own rules (and who made each: you or an AI), what Neatly learned from you, and the preset (the defaults). Presets are files you can edit and share.
 - Move a file somewhere else after Neatly placed it, and it learns from that.
 
 ## Please send back
 
-On the **Rules** page, under *How Neatly is doing*, click **Test**, then **Copy Results**, and paste it to
-me. It's numbers only, with no file or folder names. Also tell me the moment it did something dumb (a
+On the **Rules** page, under *Defaults*, find **Accuracy**, open its **⋯** menu, click **Test Now**, then
+**Copy Results**, and paste it to me. It's numbers only, with no file or folder names. Also tell me the moment it did something dumb (a
 screenshot of the Activity row helps).
 
 ## Stop or remove

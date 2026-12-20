@@ -165,7 +165,7 @@ struct ActivityView: View {
         let batches = store.batches
         if batches.isEmpty {
             ContentUnavailableView("Nothing tidied yet", systemImage: "tray",
-                                   description: Text("New files in Downloads and Desktop show up here."))
+                                   description: Text("New files in your watched folders show up here."))
         } else {
             // A scroll view, not a List: a List's rows jump when they grow; this animates opening smoothly.
             ScrollView {
@@ -605,7 +605,10 @@ struct WatchedRow: View {
                 Label(URL(fileURLWithPath: root).lastPathComponent, systemImage: root.hasSuffix("/Desktop") ? "menubar.dock.rectangle" : root.hasSuffix("/Downloads") ? "arrow.down.circle" : "folder")
                 Spacer()
                 // Hover shows how to stop watching, so it isn't hidden behind a right-click.
-                if hovering {
+                if store.blockedRoots.contains(root) {
+                    Button { Store.openFilesPrivacy() } label: { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange) }
+                        .buttonStyle(.borderless).pointerStyle(.link).help("Neatly can't see this folder. Click to allow it in Privacy & Security.")
+                } else if hovering {
                     Button { store.removeWatchedFolder(root) } label: { Image(systemName: "minus.circle").foregroundStyle(.secondary) }
                         .buttonStyle(.borderless).pointerStyle(.link).help("Stop watching \(URL(fileURLWithPath: root).lastPathComponent)")
                 } else if left > 0 && store.settings.steady && !store.settings.paused {
@@ -735,7 +738,7 @@ struct LookRow: View {
             .contentShape(.rect)
         }
         .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
-        .help("Neatly looks over Downloads and Desktop again on this schedule, so new rules apply to older files")
+        .help("Neatly looks over your watched folders again on this schedule, so new rules apply to older files")
         .pointerStyle(.link)
     }
 

@@ -139,12 +139,24 @@ struct ConnectSheet: View {
     @Environment(\.dismiss) var dismiss
     @State var status: String?
 
+    /// The installed copy, never the mounted disk image (that path breaks once it's ejected).
     var cli: String { Store.cli?.path ?? "/Applications/Neatly.app/Contents/Helpers/neatly" }
+    var fromDiskImage: Bool { Bundle.main.bundlePath.hasPrefix("/Volumes/") }
     var snippet: String {
         """
         {
           "mcpServers": {
             "neatly": { "command": "\(cli)", "args": ["mcp"] }
+          }
+        }
+        """
+    }
+    /// VS Code (Copilot) reads .vscode/mcp.json or its user settings with "servers", not "mcpServers".
+    var vscodeSnippet: String {
+        """
+        {
+          "servers": {
+            "neatly": { "type": "stdio", "command": "\(cli)", "args": ["mcp"] }
           }
         }
         """
@@ -166,17 +178,27 @@ struct ConnectSheet: View {
                 HStack(alignment: .top) {
                     Image(systemName: "curlybraces").frame(width: 22)
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("Claude Desktop, Cursor and others")
+                        Text("Claude Desktop, Cursor, Windsurf and others")
                         Text(snippet).font(.system(.caption, design: .monospaced)).textSelection(.enabled)
                             .foregroundStyle(.secondary)
                     }
                     Spacer()
-                    Button("Copy") {
-                        NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(snippet, forType: .string)
-                        status = "Copied"
-                    }
+                    Button("Copy") { copy(snippet) }
                 }
+                Divider()
+                HStack(alignment: .top) {
+                    Image(systemName: "chevron.left.forwardslash.chevron.right").frame(width: 22)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("VS Code (Copilot)")
+                        Text("Paste into .vscode/mcp.json").font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button("Copy") { copy(vscodeSnippet) }
+                }
+            }
+            if fromDiskImage {
+                Label("Neatly is running from the disk image. Drag it to Applications first, or AI apps lose it when the disk is ejected.", systemImage: "exclamationmark.triangle.fill")
+                    .font(.callout).foregroundStyle(.orange)
             }
             HStack {
                 if let status { Text(status).foregroundStyle(.secondary) }
@@ -188,17 +210,37 @@ struct ConnectSheet: View {
         .frame(width: 520)
     }
 
+    func copy(_ text: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+        status = "Copied"
+    }
+
     func addToClaudeCode() {
-        let candidates = ["\(NSHomeDirectory())/.local/bin/claude", "/opt/homebrew/bin/claude", "/usr/local/bin/claude", "\(NSHomeDirectory())/.claude/local/claude"]
-        guard let claude = candidates.first(where: { FileManager.default.isExecutableFile(atPath: $0) }) else {
-            status = "Claude Code not found. Copy the snippet instead."; return
+        status = "Adding…"
+        let cli = cli
+        Task.detached {
+            let message = Self.runClaudeAdd(cli: cli)
+            await MainActor.run { status = message }
         }
+    }
+
+    /// Finds `claude` the way a terminal would (the login shell's PATH covers npm, nvm, Homebrew…).
+    nonisolated static func runClaudeAdd(cli: String) -> String {
+        let shell = ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh"
         let p = Process()
-        p.executableURL = URL(fileURLWithPath: claude)
-        p.arguments = ["mcp", "add", "--scope", "user", "neatly", "--", cli, "mcp"]
-        p.standardOutput = Pipe(); p.standardError = Pipe()
-        do { try p.run(); p.waitUntilExit(); status = p.terminationStatus == 0 ? "Added to Claude Code" : "Already added" }
-        catch { status = "Couldn't run Claude Code" }
+        p.executableURL = URL(fileURLWithPath: shell)
+        // Arguments are passed as $1, never pasted into the command text.
+        p.arguments = ["-l", "-c", #"command -v claude >/dev/null || exit 127; claude mcp add --scope user neatly -- "$1" mcp"#, "neatly", cli]
+        let err = Pipe(); p.standardOutput = Pipe(); p.standardError = err
+        do { try p.run() } catch { return "Couldn't run Claude Code" }
+        p.waitUntilExit()
+        let text = String(decoding: err.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        switch p.terminationStatus {
+        case 0: return "Added to Claude Code"
+        case 127: return "Claude Code not found. Copy the snippet instead."
+        default: return text.lowercased().contains("already exists") ? "Already added" : "Claude Code said: " + text.prefix(120)
+        }
     }
 }
 
@@ -263,7 +305,11 @@ struct Onboarding: View {
                         Image(systemName: icon).font(.system(size: 26)).foregroundStyle(Color.accentColor).frame(width: 34)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(URL(fileURLWithPath: root).lastPathComponent).font(.headline)
-                            Text("\(Self.looseCount(root)) items").font(.subheadline).foregroundStyle(.secondary)
+                            if Store.cantRead(root) {
+                                Text("No access yet: allow it in Privacy & Security").font(.subheadline).foregroundStyle(.orange)
+                            } else {
+                                Text("\(Self.looseCount(root)) items").font(.subheadline).foregroundStyle(.secondary)
+                            }
                         }
                         Spacer()
                         Image(systemName: on ? "checkmark.circle.fill" : "circle").font(.system(size: 22))
@@ -292,6 +338,14 @@ struct Onboarding: View {
             Image(systemName: n > 0 ? "tray.full.fill" : "checkmark.circle.fill").font(.system(size: 56, weight: .light)).foregroundStyle(Color.accentColor)
             title(n > 0 ? "Sort the \(n) items already here?" : "You're all set",
                   n > 0 ? "You'll see every move and new name first. Nothing changes until you click Tidy." : "Neatly will sort new files as they arrive.")
+            let blocked = store.settings.watchRoots.filter(Store.cantRead)
+            if !blocked.isEmpty {
+                VStack(spacing: 8) {
+                    Text("macOS hasn't let Neatly into \(blocked.map { URL(fileURLWithPath: $0).lastPathComponent }.joined(separator: " and ")) yet, so nothing there will be sorted.")
+                        .font(.callout).foregroundStyle(.orange).multilineTextAlignment(.center)
+                    Button("Open Privacy & Security") { Store.openFilesPrivacy() }.pointerStyle(.link)
+                }
+            }
         }
     }
 
