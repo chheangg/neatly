@@ -87,7 +87,7 @@ public struct SafetyPolicy: Sendable {
         return nil
     }
 
-    /// A folder somewhere inside `url` the person tagged neatly-ignore (moving the parent would move it).
+    /// A file or folder somewhere inside `url` the person tagged neatly-ignore (moving the parent would move it).
     static func firstTagged(in url: URL) -> String? {
         let e = FileManager.default.enumerator(at: url, includingPropertiesForKeys: [.isDirectoryKey, .tagNamesKey],
                                                options: [.skipsHiddenFiles, .skipsPackageDescendants])
@@ -95,7 +95,7 @@ public struct SafetyPolicy: Sendable {
         while let u = e?.nextObject() as? URL, seen < 5000 {
             seen += 1
             let v = try? u.resourceValues(forKeys: [.isDirectoryKey, .tagNamesKey])
-            if v?.isDirectory == true, v?.tagNames?.contains(ignoreTag) == true { return u.lastPathComponent }
+            if v?.tagNames?.contains(ignoreTag) == true { return u.lastPathComponent }   // a tagged file or folder inside
         }
         return nil
     }
@@ -144,6 +144,9 @@ public struct SafetyPolicy: Sendable {
     public func checkDestination(_ url: URL) throws {
         let path = Self.resolved(url.deletingLastPathComponent().path) + "/" + url.lastPathComponent
         guard isInsideAllowedRoot(path) else { throw NeatlyError.unsafe("destination outside allowed folders: \(path)") }
+        // Nothing goes into a hidden folder or a folder the person told Neatly to leave alone.
+        if hiddenAncestor(of: path) { throw NeatlyError.unsafe("destination inside a hidden folder: \(path)") }
+        if let dir = ignoredAncestor(of: path) { throw NeatlyError.unsafe("destination inside \((dir as NSString).lastPathComponent), tagged \(Self.ignoreTag)") }
         if FileManager.default.fileExists(atPath: path) { throw NeatlyError.conflict("destination exists: \(path)") }
         if enclosingProject(of: url.deletingLastPathComponent()) != nil {
             throw NeatlyError.unsafe("destination inside a project folder: \(path)")
@@ -189,7 +192,11 @@ public struct SafetyPolicy: Sendable {
         let stop = allowedRoots.filter { dir.path == $0 || dir.path.hasPrefix($0 + "/") }.min(by: { $0.count < $1.count })
         guard stop != nil else { return nil }
         while dir.path.count > 1, dir.path != home {
-            for marker in Self.projectMarkers where FileManager.default.fileExists(atPath: dir.appendingPathComponent(marker).path) {
+            // Below a root any marker makes a project. At a root or above, only a repo or an explicit
+            // .neatlyignore does: one downloaded Package.swift must not freeze all of Downloads.
+            let atOrAboveRoot = allowedRoots.contains(dir.path) || !isInsideAllowedRoot(dir.path)
+            let markers = atOrAboveRoot ? [".git", ".neatlyignore"] : Self.projectMarkers
+            for marker in markers where FileManager.default.fileExists(atPath: dir.appendingPathComponent(marker).path) {
                 return dir.lastPathComponent
             }
             // Past the root, keep climbing only while still under home (a root outside home stops at itself).

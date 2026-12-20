@@ -27,6 +27,9 @@ public struct Executor: Sendable {
         return out
     }
 
+    /// Who counts as the person: the app ("you") and the command line ("cli"). Tests act as "test".
+    static let personActors: Set<String> = ["you", "app", "cli", "test"]
+
     static func newId() -> String { "a" + String(UUID().uuidString.prefix(8)).lowercased() }
 
     /// Remove a folder only if it is really an empty folder: not a file, not a link, nothing inside
@@ -84,8 +87,9 @@ public struct Executor: Sendable {
             // What the person left unchecked is a "no": remember it so later rounds don't ask again.
             if !autoOnly, !only.isDisjoint(with: ids) { for item in plan.items where !only.contains(item.id) { journal.dismiss(Plan.skipKey(item)) } }
         }
-        // Trust grows from what a person chose, not from Neatly's own automatic moves.
-        let countsAsKeep = actor != "watch" && !autoOnly
+        // Trust grows from what the person chose in the app or Terminal, not from Neatly's own
+        // automatic moves or an agent's (an agent's applies must not make the watcher bolder).
+        let countsAsKeep = Self.personActors.contains(actor) && !autoOnly
         for item in plan.items {
             if let only, !only.contains(item.id) { continue }
             if autoOnly && !item.auto { continue }

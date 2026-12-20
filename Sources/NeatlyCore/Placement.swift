@@ -83,6 +83,8 @@ public final class FolderMap: @unchecked Sendable {
         if depth > 0 {
             // A project / repo folder is a leaf: we may file next to it, never into it.
             if policy.enclosingProject(of: dir) != nil { return }
+            // A folder the person said to leave alone is not a home for new files either.
+            if (try? dir.resourceValues(forKeys: [.tagNamesKey]))?.tagNames?.contains(SafetyPolicy.ignoreTag) == true { return }
             // An unzipped archive ("Logo/" next to "Logo.zip") is not a home someone chose.
             let parent = dir.deletingLastPathComponent()
             if Self.archiveExtensions.contains(where: { fm.fileExists(atPath: parent.appendingPathComponent(dir.lastPathComponent + "." + $0).path) }) { return }

@@ -216,9 +216,32 @@ struct Sandbox {
         #expect(SafetyPolicy(allowedRoots: sb.s.allowedRoots).refusal(for: f)?.contains("tagged") == true)
     }
 
+    @Test func oneDownloadedManifestDoesntFreezeAFolder() throws {
+        let sb = try Sandbox()
+        try sb.file("Downloads/Package.swift", "// a download")
+        let f = try sb.file("Downloads/Acme invoice.pdf", "Invoice")
+        #expect(SafetyPolicy(allowedRoots: sb.s.allowedRoots).refusal(for: f) == nil)
+    }
+
+    @Test func nothingIsMovedIntoHiddenOrLeftAloneFolders() throws {
+        let sb = try Sandbox()
+        try sb.file("Documents/.obsidian/x.md", "x"); try sb.file("Documents/Invoices/a.txt", "a")
+        try SafetyPolicy.setIgnored(sb.path("Documents/Invoices"), true)
+        let policy = SafetyPolicy(allowedRoots: sb.s.allowedRoots)
+        #expect(throws: NeatlyError.self) { try policy.checkDestination(sb.path("Documents/.obsidian/n.txt")) }
+        #expect(throws: NeatlyError.self) { try policy.checkDestination(sb.path("Documents/Invoices/b.txt")) }
+    }
+
+    @Test func aTaggedFileKeepsItsFolderInPlace() throws {
+        let sb = try Sandbox()
+        let f = try sb.file("Documents/Physics/notes.txt", "x")
+        try SafetyPolicy.setIgnored(f, true)
+        #expect(SafetyPolicy(allowedRoots: sb.s.allowedRoots).folderRefusal(sb.path("Documents/Physics"))?.hasPrefix("holds") == true)
+    }
+
     @Test func aWatchedFolderThatIsAProjectIsProtected() throws {
         let sb = try Sandbox()
-        try sb.file("Downloads/.git/HEAD"); let f = try sb.file("Downloads/Package.swift", "// swift")
+        try sb.file("Downloads/.git/HEAD"); let f = try sb.file("Downloads/Package.swift", "// swift")   // a real repo
         #expect(SafetyPolicy(allowedRoots: sb.s.allowedRoots).refusal(for: f)?.hasPrefix("inside project") == true)
     }
 

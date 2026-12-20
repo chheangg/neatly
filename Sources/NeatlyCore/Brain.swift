@@ -19,6 +19,7 @@ public struct Judgment: Codable, Sendable, Equatable {
     public var confidence: Double
     public var source: String        // "rule:<id>", "model", "heuristic"
     public var ruleFolder: String?   // set when a rule decided the folder
+    public var modelDeclined: Bool? = nil   // the model was asked and gave no answer: don't ask again for this version
 }
 
 public protocol Decider: Sendable {
@@ -99,9 +100,12 @@ public struct Brain: Sendable {
             return Judgment(title: nil, category: .screenshots, topic: nil, confidence: 0.95, source: "screenshot")
         }
         // A guess made without the model (Apple Intelligence off or still downloading) is redone once it is here.
-        if let hit = cache?.get(card), !(hit.source == "heuristic" && model != nil) { return Self.adjust(hit, card) }
+        if let hit = cache?.get(card), !(hit.source == "heuristic" && model != nil && hit.modelDeclined != true) { return Self.adjust(hit, card) }
         var j: Judgment
-        if let model, let m = try? await model.judge(card) { j = m } else { j = fallback.heuristic(card) }
+        if let model, let m = try? await model.judge(card) { j = m } else {
+            j = fallback.heuristic(card)
+            if model != nil { j.modelDeclined = true }
+        }
         j.title = NameQuality.usableTitle(j.title, replacing: card)
         cache?.put(card, j)
         return Self.adjust(j, card)

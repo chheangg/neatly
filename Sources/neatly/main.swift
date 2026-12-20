@@ -105,9 +105,12 @@ default:
                     // JSON from the command line: a list, or one object (revise_plan --changes '{"id":"1","drop":true}')
                     if case .array = parsed { args[key] = parsed } else { args[key] = .array((args[key].flatMap { if case .array(let a) = $0 { a } else { nil } } ?? []) + [parsed]) }
                 } else if param?.type == "array" {
+                    // --paths A B C: every value up to the next flag
                     var list = args[key]?.strings ?? []
-                    list += JSONValue.string(v).strings ?? []
+                    var j = i + 1
+                    while j < argv.count, !argv[j].hasPrefix("--") { list += JSONValue.string(argv[j]).strings ?? []; j += 1 }
                     args[key] = .array(list.map(JSONValue.string))
+                    i = j; continue
                 } else { args[key] = .string(v) }
                 i += 2
             } else { args[key] = .bool(true); i += 1 }
