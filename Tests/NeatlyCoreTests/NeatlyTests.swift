@@ -69,6 +69,87 @@ struct Sandbox {
     }
 }
 
+@Suite struct AuditSafetyTests {
+    func item(_ id: String, _ src: URL, _ dst: URL, folder: Bool = false) -> PlanItem {
+        PlanItem(id: id, source: src.path, destination: dst.path, renames: false, moves: true, newFolder: true, category: .other,
+                 topic: nil, confidence: 1, decidedBy: "agent", why: [], auto: true, folder: folder ? true : nil)
+    }
+    func plan(_ items: [PlanItem]) -> Plan {
+        Plan(id: "ptest", created: Date(), scope: [], brain: "", options: PlanOptions(), style: .nested, items: items, skipped: [], applied: false)
+    }
+
+    @Test func undoNeverDeletesAFileWhereANeatlyFolderWas() throws {
+        let sb = try Sandbox()
+        let e = try sb.engine.executor().move(try sb.file("Downloads/a.txt", "a"), to: sb.path("Documents/New/a.txt"), op: "move", actor: "test")
+        _ = e
+        try FileManager.default.moveItem(at: sb.path("Documents/New"), to: sb.path("Documents/Renamed"))
+        try sb.file("Documents/New", "precious")                          // a file now where the folder was
+        let mk = try sb.engine.journal.recent(limit: 10, includeUndone: false).first { $0.op == "mkdir" }!
+        _ = try sb.engine.executor().undo(mk.id)
+        #expect(try String(contentsOf: sb.path("Documents/New"), encoding: .utf8) == "precious")
+    }
+
+    @Test func leaveAloneOnAWholeFolderKeepsNeatlyOut() throws {
+        let sb = try Sandbox()
+        let f = try sb.file("Desktop/IMG_1234.jpg")
+        try SafetyPolicy.setIgnored(sb.path("Desktop"), true)
+        #expect(SafetyPolicy(allowedRoots: sb.s.allowedRoots).refusal(for: f)?.contains("tagged") == true)
+    }
+
+    @Test func aWatchedFolderThatIsAProjectIsProtected() throws {
+        let sb = try Sandbox()
+        try sb.file("Downloads/.git/HEAD"); let f = try sb.file("Downloads/Package.swift", "// swift")
+        #expect(SafetyPolicy(allowedRoots: sb.s.allowedRoots).refusal(for: f)?.hasPrefix("inside project") == true)
+    }
+
+    @Test func filesInHiddenFoldersAreLeftAlone() throws {
+        let sb = try Sandbox()
+        let f = try sb.file("Documents/.obsidian/notes.txt", "x")
+        #expect(SafetyPolicy(allowedRoots: sb.s.allowedRoots).refusal(for: f) == "inside a hidden folder")
+    }
+
+    @Test func foldersInsideALeftAloneFolderNeverMove() throws {
+        let sb = try Sandbox()
+        try sb.file("Documents/Work/Mathematics/Old/notes.txt", "x")
+        try SafetyPolicy.setIgnored(sb.path("Documents/Work"), true)
+        let policy = SafetyPolicy(allowedRoots: sb.s.allowedRoots)
+        #expect(policy.folderRefusal(sb.path("Documents/Work/Mathematics"))?.contains("tagged") == true)
+        try SafetyPolicy.setIgnored(sb.path("Documents/Work"), false)
+        try SafetyPolicy.setIgnored(sb.path("Documents/Work/Mathematics"), true)
+        #expect(policy.folderRefusal(sb.path("Documents/Work"))?.hasPrefix("holds") == true, "moving the parent would move it")
+    }
+
+    @Test func noFolderIsMadeOutsideTheAllowedFolders() throws {
+        let sb = try Sandbox()
+        let outside = sb.root.appendingPathComponent("outside")
+        try FileManager.default.createDirectory(at: outside, withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(at: sb.path("Documents/link"), withDestinationURL: outside)
+        let src = try sb.file("Downloads/a.txt", "a")
+        let r1 = sb.engine.executor().apply(plan([item("1", src, sb.path("Documents/link/NEW/sub/a.txt"))]), actor: "test")
+        let r2 = sb.engine.executor().apply(plan([item("1", src, sb.path("Documents/../../ESCAPED/a.txt"))]), actor: "test")
+        #expect(r1.done.isEmpty && r2.done.isEmpty)
+        #expect(!FileManager.default.fileExists(atPath: outside.appendingPathComponent("NEW").path))
+        #expect(!FileManager.default.fileExists(atPath: sb.root.appendingPathComponent("ESCAPED").path))
+        #expect(sb.exists("Downloads/a.txt"))
+    }
+
+    @Test func aTypoInOnlyDismissesNothing() throws {
+        let sb = try Sandbox()
+        let src = try sb.file("Downloads/a.txt", "a")
+        let p = plan([item("1", src, sb.path("Documents/A/a.txt"))])
+        let r = sb.engine.executor().apply(p, only: ["typo"], actor: "test")
+        #expect(r.failed.first?.item == "typo")
+        #expect(!sb.engine.journal.isDismissed(Plan.skipKey(p.items[0])))
+    }
+
+    @Test func aFolderNeverMovesIntoItself() throws {
+        let sb = try Sandbox()
+        try sb.file("Documents/Chem/a.txt", "a")
+        let r = sb.engine.executor().apply(plan([item("1", sb.path("Documents/Chem"), sb.path("Documents/Chem/Sub/Chem"), folder: true)]), actor: "test")
+        #expect(r.done.isEmpty && !sb.exists("Documents/Chem/Sub"))
+    }
+}
+
 @Suite struct SafetyTests {
     @Test func refusesUnsafeSources() throws {
         let sb = try Sandbox()
@@ -572,15 +653,42 @@ struct SubjectDecider: Decider {
         try sb.file("Downloads/Acme invoice 2291.txt", "Invoice. Amount due $45. Bill to Sam")   // sure → done
         for i in 1...3 { try sb.file("Downloads/IMG_70\(i).jpg") }                                // new folder → asks
         try sb.file("Downloads/Trip ideas for spring.txt", "beach")                               // fine as is
+        var st = sb.s; st.watchSince = .distantPast; try sb.engine.settingsStore.save(st)          // all arrived while watching
         let w = Watcher(engine: sb.engine, interval: 1); w.log = { _ in }
+        let later = Date().addingTimeInterval(3 * 3600)                                           // everything has rested
         var steps = 0
-        while await w.steadyStep() != nil { steps += 1; #expect(steps <= 5, "each file once") }
+        while await w.steadyStep(now: later) != nil { steps += 1; #expect(steps <= 5, "each file once") }
         #expect(sb.exists("Documents/Invoices/Acme invoice 2291.txt"))
         let pending = sb.engine.plans.pending()
         #expect(pending.items.count == 3 && pending.items.allSatisfy { $0.source.contains("IMG_70") })
         // Applying pending clears it.
         _ = sb.engine.executor().apply(pending, actor: "test")
         #expect(sb.engine.plans.pending().items.isEmpty)
+    }
+
+    @Test func aFreshFileWaitsItsRestTime() async throws {
+        let sb = try Sandbox()
+        try sb.file("Documents/Invoices/Acme invoice 2280.txt", "Invoice. Amount due $40")
+        try sb.file("Downloads/Acme invoice 2291.txt", "Invoice. Amount due $45")
+        var st = sb.s; st.watchSince = .distantPast; st.graceSeconds = 600; try sb.engine.settingsStore.save(st)
+        let w = Watcher(engine: sb.engine, interval: 1); w.log = { _ in }
+        #expect(await w.steadyStep() == nil, "just arrived: not yet")
+        #expect(sb.exists("Downloads/Acme invoice 2291.txt"))
+        #expect(await w.steadyStep(now: Date().addingTimeInterval(3 * 3600)) != nil)
+        #expect(sb.exists("Documents/Invoices/Acme invoice 2291.txt"))
+    }
+
+    @Test func filesFromBeforeWatchingAreOnlyProposed() async throws {
+        let sb = try Sandbox()
+        try sb.file("Documents/Invoices/Acme invoice 2280.txt", "Invoice. Amount due $40")
+        try sb.file("Downloads/Acme invoice 2291.txt", "Invoice. Amount due $45")
+        var st = sb.s; st.watchSince = Date().addingTimeInterval(60); try sb.engine.settingsStore.save(st)   // file is older
+        let w = Watcher(engine: sb.engine, interval: 1); w.log = { _ in }
+        let later = Date().addingTimeInterval(3 * 3600)
+        _ = await w.steadyStep(now: later)
+        _ = await w.look(now: later)
+        #expect(sb.exists("Downloads/Acme invoice 2291.txt"), "old files are the person's call")
+        #expect(sb.engine.plans.pending().items.contains { $0.source.hasSuffix("Acme invoice 2291.txt") })
     }
 
     @Test func pausedOrOffDoesNothing() async throws {

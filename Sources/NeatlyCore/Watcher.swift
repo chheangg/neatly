@@ -35,6 +35,24 @@ public final class Watcher: @unchecked Sendable {
         return v?.addedToDirectoryDate ?? v?.creationDate ?? .distantPast
     }
 
+    /// Files that were already there before Neatly started watching are the person's to decide:
+    /// look and steady mode only propose them (new arrivals are done when sure).
+    func holdingOldFiles(_ plan: Plan) -> Plan {
+        let since = engine.settings.watchSince ?? .distantFuture
+        var p = plan
+        for i in p.items.indices where p.items[i].auto && Self.added(URL(fileURLWithPath: p.items[i].source)) < since {
+            p.items[i].auto = false
+        }
+        return p
+    }
+
+    /// Rested: unchanged for the folder's rest time, and in the folder at least that long.
+    func hasRested(_ u: URL, now: Date, preset: Preset) -> Bool {
+        let rest = engine.settings.restSeconds(for: u.deletingLastPathComponent().path, preset: preset)
+        let m = (try? u.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? now
+        return now.timeIntervalSince(m) >= rest && now.timeIntervalSince(Self.added(u)) >= rest
+    }
+
     func listing() -> [URL] {
         let fm = FileManager.default
         return engine.settings.watchRoots.flatMap { root in
@@ -128,14 +146,13 @@ public final class Watcher: @unchecked Sendable {
                 var d: ObjCBool = false
                 guard FileManager.default.fileExists(atPath: u.path, isDirectory: &d) else { return false }
                 if d.boolValue && !SafetyPolicy.bundleExtensions.contains(u.pathExtension.lowercased()) { return false }
-                let m = (try? u.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
-                return policy.refusal(for: u) == nil && now.timeIntervalSince(m) >= s.restSeconds(for: u.deletingLastPathComponent().path, preset: preset)
+                return policy.refusal(for: u) == nil && hasRested(u, now: now, preset: preset)
             }
             .map { ($0, (try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast) }
             .sorted { $0.1 > $1.1 }.prefix(limit).map(\.0)
         var tidied = 0
         if !files.isEmpty {
-            let plan = await engine.planner().plan(files.map(\.path)).withoutDismissed(engine.journal)
+            let plan = holdingOldFiles(await engine.planner().plan(files.map(\.path)).withoutDismissed(engine.journal))
             try? engine.plans.save(plan)
             let result = engine.executor().apply(plan, autoOnly: true, actor: "watch")
             tidied = result.done.count
@@ -156,17 +173,19 @@ public final class Watcher: @unchecked Sendable {
     /// files); otherwise its suggestions join the pending plan that the app's Tidy opens instantly.
     /// Never touches Documents' folders or moves folders: that stays in Tidy, with the person.
     @discardableResult
-    public func steadyStep() async -> String? {
+    public func steadyStep(now: Date = Date()) async -> String? {
         guard !ProcessInfo.processInfo.isLowPowerModeEnabled, !engine.settings.paused else { return nil }
         let s = engine.settings
         let policy = SafetyPolicy(allowedRoots: s.allowedRoots)
+        let preset = Preset.named(s.preset, dir: engine.presetsDir)
         let done = decided
+        // Rested files only: a file that just arrived waits its folder's rest time (Desktop 60 min), like any new file.
         let next = listing()
-            .filter { !done.contains($0.path) && policy.refusal(for: $0) == nil }
+            .filter { !done.contains($0.path) && policy.refusal(for: $0) == nil && hasRested($0, now: now, preset: preset) }
             .map { ($0, (try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast) }
             .max { $0.1 < $1.1 }?.0
         guard let file = next else { return nil }
-        let plan = await engine.planner().plan([file.path])
+        let plan = holdingOldFiles(await engine.planner().plan([file.path]).withoutDismissed(engine.journal))
         try? engine.plans.save(plan)
         let result = engine.executor().apply(plan, autoOnly: true, actor: "watch")
         for d in result.done { log("tidied → \(tilde(d.to))") }

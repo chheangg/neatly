@@ -37,6 +37,7 @@ public struct SafetyPolicy: Sendable {
         let name = url.lastPathComponent
         let ext = url.pathExtension.lowercased()
         if name.hasPrefix(".") { return name.hasSuffix(".icloud") ? "iCloud placeholder" : "hidden file" }
+        if hiddenAncestor(of: path) { return "inside a hidden folder" }
         if Self.partialExtensions.contains(ext) { return "download in progress" }
         if name.hasPrefix("~$") || name.hasPrefix(".~lock") { return "open in another app" }
         if isDir.boolValue && !Self.bundleExtensions.contains(ext) { return "folder" }
@@ -80,14 +81,39 @@ public struct SafetyPolicy: Sendable {
             return "holds project \(d.lastPathComponent)"
         }
         if (try? url.resourceValues(forKeys: [.tagNamesKey]))?.tagNames?.contains("neatly-ignore") == true { return "tagged neatly-ignore" }
+        if hiddenAncestor(of: path) { return "inside a hidden folder" }
+        if let dir = ignoredAncestor(of: path) { return "inside \((dir as NSString).lastPathComponent), tagged \(Self.ignoreTag)" }
+        if let held = Self.firstTagged(in: url) { return "holds \(held), tagged \(Self.ignoreTag)" }
         return nil
     }
 
-    /// A folder between this file and its allowed root that the person tagged neatly-ignore ("leave it alone").
+    /// A folder somewhere inside `url` the person tagged neatly-ignore (moving the parent would move it).
+    static func firstTagged(in url: URL) -> String? {
+        let e = FileManager.default.enumerator(at: url, includingPropertiesForKeys: [.isDirectoryKey, .tagNamesKey],
+                                               options: [.skipsHiddenFiles, .skipsPackageDescendants])
+        var seen = 0
+        while let u = e?.nextObject() as? URL, seen < 5000 {
+            seen += 1
+            let v = try? u.resourceValues(forKeys: [.isDirectoryKey, .tagNamesKey])
+            if v?.isDirectory == true, v?.tagNames?.contains(ignoreTag) == true { return u.lastPathComponent }
+        }
+        return nil
+    }
+
+    /// A folder between the allowed root and this path whose name starts with "." (.obsidian, .git…).
+    func hiddenAncestor(of path: String) -> Bool {
+        guard let root = allowedRoots.filter({ path.hasPrefix($0 + "/") }).max(by: { $0.count < $1.count }) else { return false }
+        let inner = path.dropFirst(root.count + 1).split(separator: "/").dropLast()
+        return inner.contains { $0.hasPrefix(".") }
+    }
+
+    /// A folder between this file and its allowed root, the root included, that the person tagged
+    /// neatly-ignore ("leave it alone": tagging all of Desktop keeps Neatly out of Desktop).
     func ignoredAncestor(of path: String) -> String? {
         var dir = (path as NSString).deletingLastPathComponent
-        while dir.count > 1, !allowedRoots.contains(dir), isInsideAllowedRoot(dir) {
+        while dir.count > 1, isInsideAllowedRoot(dir) {
             if (try? URL(fileURLWithPath: dir).resourceValues(forKeys: [.tagNamesKey]))?.tagNames?.contains(Self.ignoreTag) == true { return dir }
+            if allowedRoots.contains(dir) { break }
             dir = (dir as NSString).deletingLastPathComponent
         }
         return nil
@@ -116,12 +142,30 @@ public struct SafetyPolicy: Sendable {
 
     /// Destinations must be inside allowed roots and must not exist (we never overwrite).
     public func checkDestination(_ url: URL) throws {
-        let path = canonical(url.deletingLastPathComponent().path) + "/" + url.lastPathComponent
+        let path = Self.resolved(url.deletingLastPathComponent().path) + "/" + url.lastPathComponent
         guard isInsideAllowedRoot(path) else { throw NeatlyError.unsafe("destination outside allowed folders: \(path)") }
         if FileManager.default.fileExists(atPath: path) { throw NeatlyError.conflict("destination exists: \(path)") }
         if enclosingProject(of: url.deletingLastPathComponent()) != nil {
             throw NeatlyError.unsafe("destination inside a project folder: \(path)")
         }
+    }
+
+    /// A path's real spelling even when its end doesn't exist yet: the nearest existing ancestor with
+    /// symlinks and ".." resolved, plus the rest. ("Documents/link/New" where link → /elsewhere is /elsewhere/New.)
+    public static func resolved(_ path: String) -> String {
+        var head = URL(fileURLWithPath: path).standardizedFileURL, tail: [String] = []
+        while !FileManager.default.fileExists(atPath: head.path), head.path != "/" {
+            tail.insert(head.lastPathComponent, at: 0); head = head.deletingLastPathComponent()
+        }
+        return ([canonical(head.path)] + tail).joined(separator: "/").replacingOccurrences(of: "//", with: "/")
+    }
+
+    /// May Neatly make this folder (and the missing ones on the way)? Inside a root, really, not in a project.
+    public func checkNewFolder(_ path: String) throws {
+        let real = Self.resolved(path)
+        guard isInsideAllowedRoot(real) else { throw NeatlyError.unsafe("folder outside allowed folders: \(path)") }
+        if enclosingProject(of: URL(fileURLWithPath: real)) != nil { throw NeatlyError.unsafe("folder inside a project: \(path)") }
+        if hiddenAncestor(of: real + "/x") { throw NeatlyError.unsafe("folder inside a hidden folder: \(path)") }
     }
 
     public func isInsideAllowedRoot(_ path: String) -> Bool {
@@ -140,10 +184,16 @@ public struct SafetyPolicy: Sendable {
         if !(FileManager.default.fileExists(atPath: dir.path, isDirectory: &isDir) && isDir.boolValue) {
             dir = dir.deletingLastPathComponent()
         }
-        while isInsideAllowedRoot(dir.path), !allowedRoots.contains(dir.path) {
+        // Up to the allowed root and past it to the home folder: a watched folder can itself be (inside) a repo.
+        let home = canonical(FileManager.default.homeDirectoryForCurrentUser.path)
+        let stop = allowedRoots.filter { dir.path == $0 || dir.path.hasPrefix($0 + "/") }.min(by: { $0.count < $1.count })
+        guard stop != nil else { return nil }
+        while dir.path.count > 1, dir.path != home {
             for marker in Self.projectMarkers where FileManager.default.fileExists(atPath: dir.appendingPathComponent(marker).path) {
                 return dir.lastPathComponent
             }
+            // Past the root, keep climbing only while still under home (a root outside home stops at itself).
+            if let stop, dir.path == stop, !stop.hasPrefix(home + "/") { break }
             dir = dir.deletingLastPathComponent()
         }
         return nil

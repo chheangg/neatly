@@ -24,6 +24,9 @@ public final class Journal: @unchecked Sendable {
 
     public init(url: URL) throws {
         guard sqlite3_open(url.path, &db) == SQLITE_OK else { throw NeatlyError.io("cannot open journal at \(url.path)") }
+        // The app, the login watcher and agents share this file: wait for another writer instead of failing
+        // (a failed record after a move would leave a move nobody can undo).
+        sqlite3_busy_timeout(db, 10_000)
         try exec("""
         PRAGMA journal_mode=WAL;
         CREATE TABLE IF NOT EXISTS actions(
