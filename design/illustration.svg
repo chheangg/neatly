@@ -1,0 +1,99 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 620" width="1440" height="620" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', Helvetica, Arial, sans-serif">
+<defs><filter id="shadow" x="-10%" y="-10%" width="120%" height="125%"><feGaussianBlur in="SourceAlpha" stdDeviation="14"/><feOffset dy="10"/><feComponentTransfer><feFuncA type="linear" slope=".10"/></feComponentTransfer><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>
+<rect width="1440" height="620" fill="#fff"/>
+<text x="60" y="80" font-size="13" font-weight="600" fill="#86868b" text-anchor="start" letter-spacing="1.5">BEFORE</text>
+<g filter="url(#shadow)"><rect x="60" y="110" width="500" height="450" rx="18" fill="#fff"/></g>
+<rect x="60" y="110" width="500" height="450" rx="18" fill="none" stroke="#e5e5ea"/>
+<circle cx="82" cy="132" r="5.5" fill="#ff5f57"/>
+<circle cx="100" cy="132" r="5.5" fill="#febc2e"/>
+<circle cx="118" cy="132" r="5.5" fill="#28c840"/>
+<text x="310.0" y="137" font-size="15" font-weight="600" fill="#1d1d1f" text-anchor="middle" >Downloads</text>
+<line x1="60" y1="154" x2="560" y2="154" stroke="#e5e5ea"/>
+<path d="M84 172h9l5 5v13a2 2 0 0 1-2 2h-10a2 2 0 0 1-2-2v-16a2 2 0 0 1 2-2z" fill="#fff" stroke="#c7c7cc" stroke-width="1.4"/><path d="M93 172v5h5" fill="none" stroke="#c7c7cc" stroke-width="1.4"/>
+<text x="110" y="186" font-size="15" font-weight="400" fill="#1d1d1f" text-anchor="start" >scan0007.pdf</text>
+<rect x="61" y="198" width="498" height="34" fill="#f5f5f7"/>
+<path d="M84 206h9l5 5v13a2 2 0 0 1-2 2h-10a2 2 0 0 1-2-2v-16a2 2 0 0 1 2-2z" fill="#fff" stroke="#c7c7cc" stroke-width="1.4"/><path d="M93 206v5h5" fill="none" stroke="#c7c7cc" stroke-width="1.4"/>
+<text x="110" y="220" font-size="15" font-weight="400" fill="#1d1d1f" text-anchor="start" >IMG_2233.jpg</text>
+<path d="M84 240h9l5 5v13a2 2 0 0 1-2 2h-10a2 2 0 0 1-2-2v-16a2 2 0 0 1 2-2z" fill="#fff" stroke="#c7c7cc" stroke-width="1.4"/><path d="M93 240v5h5" fill="none" stroke="#c7c7cc" stroke-width="1.4"/>
+<text x="110" y="254" font-size="15" font-weight="400" fill="#1d1d1f" text-anchor="start" >receipt (8).pdf</text>
+<rect x="61" y="266" width="498" height="34" fill="#f5f5f7"/>
+<path d="M84 274h9l5 5v13a2 2 0 0 1-2 2h-10a2 2 0 0 1-2-2v-16a2 2 0 0 1 2-2z" fill="#fff" stroke="#c7c7cc" stroke-width="1.4"/><path d="M93 274v5h5" fill="none" stroke="#c7c7cc" stroke-width="1.4"/>
+<text x="110" y="288" font-size="15" font-weight="400" fill="#1d1d1f" text-anchor="start" >fw9.pdf</text>
+<path d="M84 308h9l5 5v13a2 2 0 0 1-2 2h-10a2 2 0 0 1-2-2v-16a2 2 0 0 1 2-2z" fill="#fff" stroke="#c7c7cc" stroke-width="1.4"/><path d="M93 308v5h5" fill="none" stroke="#c7c7cc" stroke-width="1.4"/>
+<text x="110" y="322" font-size="15" font-weight="400" fill="#1d1d1f" text-anchor="start" >Untitled 4.docx</text>
+<rect x="61" y="334" width="498" height="34" fill="#f5f5f7"/>
+<path d="M84 342h9l5 5v13a2 2 0 0 1-2 2h-10a2 2 0 0 1-2-2v-16a2 2 0 0 1 2-2z" fill="#fff" stroke="#c7c7cc" stroke-width="1.4"/><path d="M93 342v5h5" fill="none" stroke="#c7c7cc" stroke-width="1.4"/>
+<text x="110" y="356" font-size="15" font-weight="400" fill="#1d1d1f" text-anchor="start" >Zoom.pkg</text>
+<path d="M84 376h9l5 5v13a2 2 0 0 1-2 2h-10a2 2 0 0 1-2-2v-16a2 2 0 0 1 2-2z" fill="#fff" stroke="#c7c7cc" stroke-width="1.4"/><path d="M93 376v5h5" fill="none" stroke="#c7c7cc" stroke-width="1.4"/>
+<text x="110" y="390" font-size="15" font-weight="400" fill="#1d1d1f" text-anchor="start" >Screenshot 2026-12-18 at 11.30.40.png</text>
+<rect x="61" y="402" width="498" height="34" fill="#f5f5f7"/>
+<path d="M84 410h9l5 5v13a2 2 0 0 1-2 2h-10a2 2 0 0 1-2-2v-16a2 2 0 0 1 2-2z" fill="#fff" stroke="#c7c7cc" stroke-width="1.4"/><path d="M93 410v5h5" fill="none" stroke="#c7c7cc" stroke-width="1.4"/>
+<text x="110" y="424" font-size="15" font-weight="400" fill="#1d1d1f" text-anchor="start" >invoice (1).pdf</text>
+<path d="M84 444h9l5 5v13a2 2 0 0 1-2 2h-10a2 2 0 0 1-2-2v-16a2 2 0 0 1 2-2z" fill="#fff" stroke="#c7c7cc" stroke-width="1.4"/><path d="M93 444v5h5" fill="none" stroke="#c7c7cc" stroke-width="1.4"/>
+<text x="110" y="458" font-size="15" font-weight="400" fill="#1d1d1f" text-anchor="start" >lisbon_photos.zip</text>
+<rect x="61" y="470" width="498" height="34" fill="#f5f5f7"/>
+<path d="M84 478h9l5 5v13a2 2 0 0 1-2 2h-10a2 2 0 0 1-2-2v-16a2 2 0 0 1 2-2z" fill="#fff" stroke="#c7c7cc" stroke-width="1.4"/><path d="M93 478v5h5" fill="none" stroke="#c7c7cc" stroke-width="1.4"/>
+<text x="110" y="492" font-size="15" font-weight="400" fill="#1d1d1f" text-anchor="start" >BIO101_Lecture03.pdf</text>
+<path d="M84 512h9l5 5v13a2 2 0 0 1-2 2h-10a2 2 0 0 1-2-2v-16a2 2 0 0 1 2-2z" fill="#fff" stroke="#c7c7cc" stroke-width="1.4"/><path d="M93 512v5h5" fill="none" stroke="#c7c7cc" stroke-width="1.4"/>
+<text x="110" y="526" font-size="15" font-weight="400" fill="#1d1d1f" text-anchor="start" >resume copy.docx</text>
+<line x1="584" y1="335" x2="662" y2="335" stroke="#e5e5ea" stroke-width="2" stroke-dasharray="2 7" stroke-linecap="round"/>
+<path d="M778 335H850" stroke="#1d1d1f" stroke-width="2.2" stroke-linecap="round"/><path d="M842 327l9 8-9 8" fill="none" stroke="#1d1d1f" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<g transform="translate(665 280) scale(0.107421875)"><defs>
+<linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#25AE66"/><stop offset="1" stop-color="#16864A"/></linearGradient>
+<filter id="sh" x="-10%" y="-10%" width="120%" height="125%"><feGaussianBlur in="SourceAlpha" stdDeviation="9"/><feOffset dy="8"/><feComponentTransfer><feFuncA type="linear" slope=".22"/></feComponentTransfer><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+<filter id="ps" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur in="SourceAlpha" stdDeviation="14"/><feOffset dy="10"/><feColorMatrix type="matrix" values="0 0 0 0 0.02 0 0 0 0 0.25 0 0 0 0 0.12 0 0 0 .28 0"/><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+</defs>
+<path filter="url(#sh)" fill="url(#bg)" d="M512 100c210 0 296 0 354 58s58 144 58 354 0 296-58 354-144 58-354 58-296 0-354-58-58-144-58-354 0-296 58-354 144-58 354-58z"/>
+<rect x="296" y="290" width="340" height="430" rx="58" fill="#fff" opacity=".38" transform="rotate(-15 466 505)"/>
+<g filter="url(#ps)"><rect x="386" y="306" width="340" height="430" rx="58" fill="#fff"/></g>
+<rect x="448" y="396" width="200" height="36" rx="18" fill="#1E9E5A" opacity=".45"/>
+<rect x="448" y="464" width="140" height="36" rx="18" fill="#1E9E5A" opacity=".45"/>
+</g>
+<text x="720" y="420" font-size="17" font-weight="600" fill="#1d1d1f" text-anchor="middle" >Neatly</text>
+<text x="720" y="444" font-size="13" font-weight="400" fill="#86868b" text-anchor="middle" >reads, renames, files</text>
+<text x="880" y="80" font-size="13" font-weight="600" fill="#86868b" text-anchor="start" letter-spacing="1.5">AFTER</text>
+<g filter="url(#shadow)"><rect x="880" y="110" width="500" height="450" rx="18" fill="#fff"/></g>
+<rect x="880" y="110" width="500" height="450" rx="18" fill="none" stroke="#e5e5ea"/>
+<circle cx="902" cy="132" r="5.5" fill="#ff5f57"/>
+<circle cx="920" cy="132" r="5.5" fill="#febc2e"/>
+<circle cx="938" cy="132" r="5.5" fill="#28c840"/>
+<text x="1130.0" y="137" font-size="15" font-weight="600" fill="#1d1d1f" text-anchor="middle" >Your Mac</text>
+<line x1="880" y1="154" x2="1380" y2="154" stroke="#e5e5ea"/>
+<path d="M892 177l4 4 4-4" fill="none" stroke="#86868b" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M906 176a2 2 0 0 1 2-2h5l2 2h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-16a2 2 0 0 1-2-2z" fill="#5ac8fa"/><path d="M906 179h20v8a2 2 0 0 1-2 2h-16a2 2 0 0 1-2-2z" fill="#40b4f0"/>
+<text x="934" y="186" font-size="15" font-weight="400" fill="#1d1d1f" text-anchor="start" >Documents</text>
+<rect x="881" y="198" width="498" height="34" fill="#f5f5f7"/>
+<path d="M916 211l4 4 4-4" fill="none" stroke="#86868b" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M930 210a2 2 0 0 1 2-2h5l2 2h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-16a2 2 0 0 1-2-2z" fill="#5ac8fa"/><path d="M930 213h20v8a2 2 0 0 1-2 2h-16a2 2 0 0 1-2-2z" fill="#40b4f0"/>
+<text x="958" y="220" font-size="15" font-weight="400" fill="#1d1d1f" text-anchor="start" >Taxes</text>
+<path d="M955 240h9l5 5v13a2 2 0 0 1-2 2h-10a2 2 0 0 1-2-2v-16a2 2 0 0 1 2-2z" fill="#fff" stroke="#9fd4b6" stroke-width="1.4"/><path d="M964 240v5h5" fill="none" stroke="#9fd4b6" stroke-width="1.4"/>
+<text x="982" y="254" font-size="15" font-weight="500" fill="#1d1d1f" text-anchor="start" >Form W-9.pdf</text>
+<text x="1356" y="254" font-size="12.5" font-weight="400" fill="#86868b" text-anchor="end" >was fw9.pdf</text>
+<rect x="881" y="266" width="498" height="34" fill="#f5f5f7"/>
+<path d="M916 279l4 4 4-4" fill="none" stroke="#86868b" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M930 278a2 2 0 0 1 2-2h5l2 2h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-16a2 2 0 0 1-2-2z" fill="#5ac8fa"/><path d="M930 281h20v8a2 2 0 0 1-2 2h-16a2 2 0 0 1-2-2z" fill="#40b4f0"/>
+<text x="958" y="288" font-size="15" font-weight="400" fill="#1d1d1f" text-anchor="start" >Receipts</text>
+<path d="M955 308h9l5 5v13a2 2 0 0 1-2 2h-10a2 2 0 0 1-2-2v-16a2 2 0 0 1 2-2z" fill="#fff" stroke="#9fd4b6" stroke-width="1.4"/><path d="M964 308v5h5" fill="none" stroke="#9fd4b6" stroke-width="1.4"/>
+<text x="982" y="322" font-size="15" font-weight="500" fill="#1d1d1f" text-anchor="start" >Pharmacy Receipt.pdf</text>
+<text x="1356" y="322" font-size="12.5" font-weight="400" fill="#86868b" text-anchor="end" >was receipt (8).pdf</text>
+<rect x="881" y="334" width="498" height="34" fill="#f5f5f7"/>
+<path d="M916 347l4 4 4-4" fill="none" stroke="#86868b" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M930 346a2 2 0 0 1 2-2h5l2 2h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-16a2 2 0 0 1-2-2z" fill="#5ac8fa"/><path d="M930 349h20v8a2 2 0 0 1-2 2h-16a2 2 0 0 1-2-2z" fill="#40b4f0"/>
+<text x="958" y="356" font-size="15" font-weight="400" fill="#1d1d1f" text-anchor="start" >Personal</text>
+<path d="M955 376h9l5 5v13a2 2 0 0 1-2 2h-10a2 2 0 0 1-2-2v-16a2 2 0 0 1 2-2z" fill="#fff" stroke="#9fd4b6" stroke-width="1.4"/><path d="M964 376v5h5" fill="none" stroke="#9fd4b6" stroke-width="1.4"/>
+<text x="982" y="390" font-size="15" font-weight="500" fill="#1d1d1f" text-anchor="start" >Auto Insurance ID Card.pdf</text>
+<text x="1356" y="390" font-size="12.5" font-weight="400" fill="#86868b" text-anchor="end" >was scan0007.pdf</text>
+<rect x="881" y="402" width="498" height="34" fill="#f5f5f7"/>
+<path d="M916 415l4 4 4-4" fill="none" stroke="#86868b" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M930 414a2 2 0 0 1 2-2h5l2 2h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-16a2 2 0 0 1-2-2z" fill="#5ac8fa"/><path d="M930 417h20v8a2 2 0 0 1-2 2h-16a2 2 0 0 1-2-2z" fill="#40b4f0"/>
+<text x="958" y="424" font-size="15" font-weight="400" fill="#1d1d1f" text-anchor="start" >School › Biology</text>
+<path d="M955 444h9l5 5v13a2 2 0 0 1-2 2h-10a2 2 0 0 1-2-2v-16a2 2 0 0 1 2-2z" fill="#fff" stroke="#9fd4b6" stroke-width="1.4"/><path d="M964 444v5h5" fill="none" stroke="#9fd4b6" stroke-width="1.4"/>
+<text x="982" y="458" font-size="15" font-weight="500" fill="#1d1d1f" text-anchor="start" >BIO101_Lecture03.pdf</text>
+<rect x="881" y="470" width="498" height="34" fill="#f5f5f7"/>
+<path d="M894 481l4 4-4 4" fill="none" stroke="#86868b" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M906 482a2 2 0 0 1 2-2h5l2 2h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-16a2 2 0 0 1-2-2z" fill="#5ac8fa"/><path d="M906 485h20v8a2 2 0 0 1-2 2h-16a2 2 0 0 1-2-2z" fill="#40b4f0"/>
+<text x="934" y="492" font-size="15" font-weight="400" fill="#1d1d1f" text-anchor="start" >Desktop › Screenshots › 2026-12</text>
+<path d="M894 515l4 4-4 4" fill="none" stroke="#86868b" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M906 516a2 2 0 0 1 2-2h5l2 2h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-16a2 2 0 0 1-2-2z" fill="#5ac8fa"/><path d="M906 519h20v8a2 2 0 0 1-2 2h-16a2 2 0 0 1-2-2z" fill="#40b4f0"/>
+<text x="934" y="526" font-size="15" font-weight="400" fill="#1d1d1f" text-anchor="start" >Downloads › Installers</text>
+</svg>

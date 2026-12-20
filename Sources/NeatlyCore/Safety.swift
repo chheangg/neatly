@@ -1,0 +1,166 @@
+import Foundation
+
+public enum NeatlyError: Error, CustomStringConvertible, Sendable {
+    case unsafe(String), notFound(String), badArgument(String), io(String), conflict(String)
+    public var description: String {
+        switch self {
+        case .unsafe(let s): "unsafe: \(s)"
+        case .notFound(let s): "not found: \(s)"
+        case .badArgument(let s): "bad argument: \(s)"
+        case .io(let s): "io: \(s)"
+        case .conflict(let s): "conflict: \(s)"
+        }
+    }
+}
+
+/// The hard safety rules. Every file operation goes through `check` / `checkDestination`.
+/// INVARIANTS (tests in SafetyTests): never delete, never overwrite, never leave allowed roots,
+/// never touch bundles, packages, repos, partial downloads, iCloud placeholders or ignored files.
+public struct SafetyPolicy: Sendable {
+    public let allowedRoots: [String]
+    public static let ignoreTag = "neatly-ignore"
+    static let partialExtensions: Set<String> = ["crdownload", "download", "part", "partial", "tmp", "opdownload"]
+    static let bundleExtensions: Set<String> = ["app", "bundle", "framework", "photoslibrary", "musiclibrary", "tvlibrary", "pkg", "xcodeproj", "xcworkspace", "playground", "rtfd", "pages", "numbers", "key"]
+    static let projectMarkers = [".git", "package.json", "Package.swift", "Cargo.toml", "pyproject.toml", "go.mod", ".neatlyignore"]
+
+    public init(allowedRoots: [String]) {
+        self.allowedRoots = allowedRoots.map(canonical)
+    }
+
+    /// Why this file must not be touched, or nil if it is fair game.
+    public func refusal(for url: URL) -> String? {
+        let path = canonical(url.path)
+        let fm = FileManager.default
+        var isDir: ObjCBool = false
+        guard fm.fileExists(atPath: path, isDirectory: &isDir) else { return "missing" }
+        guard isInsideAllowedRoot(path) else { return "outside allowed folders" }
+        let name = url.lastPathComponent
+        let ext = url.pathExtension.lowercased()
+        if name.hasPrefix(".") { return name.hasSuffix(".icloud") ? "iCloud placeholder" : "hidden file" }
+        if Self.partialExtensions.contains(ext) { return "download in progress" }
+        if name.hasPrefix("~$") || name.hasPrefix(".~lock") { return "open in another app" }
+        if isDir.boolValue && !Self.bundleExtensions.contains(ext) { return "folder" }
+        if let values = try? url.resourceValues(forKeys: [.tagNamesKey, .isUbiquitousItemKey, .ubiquitousItemDownloadingStatusKey, .isSymbolicLinkKey]) {
+            if values.tagNames?.contains(Self.ignoreTag) == true { return "tagged \(Self.ignoreTag)" }
+            if values.isSymbolicLink == true { return "symbolic link" }
+            if values.isUbiquitousItem == true, values.ubiquitousItemDownloadingStatus == .notDownloaded { return Self.cloudOnly } // .downloaded and .current are both on disk
+        }
+        if let project = enclosingProject(of: url) { return "inside project \(project)" }
+        if let dir = ignoredAncestor(of: path) { return "inside \((dir as NSString).lastPathComponent), tagged \(Self.ignoreTag)" }
+        // Bundles (.app, .pages…) are only movable as a whole from a watched root's top level.
+        if isDir.boolValue, !isTopLevel(path) { return "bundle not at top level" }
+        return nil
+    }
+
+    /// `to`: where it is going. A cloud-only iCloud file may move only within iCloud Drive
+    /// (a rename there needs no download); everything else must pass `refusal`.
+    public func checkSource(_ url: URL, to dest: URL? = nil) throws {
+        if let reason = refusal(for: url) {
+            if reason == Self.cloudOnly, let dest, Self.inICloud(dest.deletingLastPathComponent()) { return }
+            throw NeatlyError.unsafe("\(url.path): \(reason)")
+        }
+    }
+
+    public static let cloudOnly = "iCloud placeholder"
+
+    /// Why a whole folder may not be moved, or nil. Not a root, not hidden / a link / a bundle,
+    /// not a project and not holding one near the top (moving those breaks tools that point at them).
+    public func folderRefusal(_ url: URL) -> String? {
+        let path = canonical(url.path)
+        var isDir: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: path, isDirectory: &isDir), isDir.boolValue else { return "not a folder" }
+        guard isInsideAllowedRoot(path), !allowedRoots.contains(path) else { return "outside allowed folders" }
+        if url.lastPathComponent.hasPrefix(".") { return "hidden" }
+        if Self.bundleExtensions.contains(url.pathExtension.lowercased()) { return "bundle" }
+        if (try? url.resourceValues(forKeys: [.isSymbolicLinkKey]))?.isSymbolicLink == true { return "symlink" }
+        if let p = enclosingProject(of: url) { return "inside project \(p)" }
+        let fm = FileManager.default
+        let subs = (try? fm.contentsOfDirectory(at: url, includingPropertiesForKeys: nil, options: [])) ?? []
+        for d in [url] + subs where Self.projectMarkers.contains(where: { fm.fileExists(atPath: d.appendingPathComponent($0).path) }) {
+            return "holds project \(d.lastPathComponent)"
+        }
+        if (try? url.resourceValues(forKeys: [.tagNamesKey]))?.tagNames?.contains("neatly-ignore") == true { return "tagged neatly-ignore" }
+        return nil
+    }
+
+    /// A folder between this file and its allowed root that the person tagged neatly-ignore ("leave it alone").
+    func ignoredAncestor(of path: String) -> String? {
+        var dir = (path as NSString).deletingLastPathComponent
+        while dir.count > 1, !allowedRoots.contains(dir), isInsideAllowedRoot(dir) {
+            if (try? URL(fileURLWithPath: dir).resourceValues(forKeys: [.tagNamesKey]))?.tagNames?.contains(Self.ignoreTag) == true { return dir }
+            dir = (dir as NSString).deletingLastPathComponent
+        }
+        return nil
+    }
+
+    /// Add or remove the neatly-ignore Finder tag, keeping the person's other tags.
+    public static func setIgnored(_ url: URL, _ on: Bool) throws {
+        var tags = (try? url.resourceValues(forKeys: [.tagNamesKey]))?.tagNames ?? []
+        tags.removeAll { $0 == ignoreTag }
+        if on { tags.append(ignoreTag) }
+        try (url as NSURL).setResourceValue(tags, forKey: .tagNamesKey)
+    }
+
+    /// Stored in iCloud but not downloaded ("Optimize Mac Storage"). Never read: reading downloads it.
+    public static func isCloudOnly(_ url: URL) -> Bool {
+        let v = try? url.resourceValues(forKeys: [.isUbiquitousItemKey, .ubiquitousItemDownloadingStatusKey])
+        return v?.isUbiquitousItem == true && v?.ubiquitousItemDownloadingStatus == .notDownloaded
+    }
+
+    /// Is this folder (or its nearest existing ancestor) synced by iCloud Drive?
+    public static func inICloud(_ folder: URL) -> Bool {
+        var d = folder
+        while !FileManager.default.fileExists(atPath: d.path), d.path != "/" { d = d.deletingLastPathComponent() }
+        return (try? d.resourceValues(forKeys: [.isUbiquitousItemKey]))?.isUbiquitousItem == true
+    }
+
+    /// Destinations must be inside allowed roots and must not exist (we never overwrite).
+    public func checkDestination(_ url: URL) throws {
+        let path = canonical(url.deletingLastPathComponent().path) + "/" + url.lastPathComponent
+        guard isInsideAllowedRoot(path) else { throw NeatlyError.unsafe("destination outside allowed folders: \(path)") }
+        if FileManager.default.fileExists(atPath: path) { throw NeatlyError.conflict("destination exists: \(path)") }
+        if enclosingProject(of: url.deletingLastPathComponent()) != nil {
+            throw NeatlyError.unsafe("destination inside a project folder: \(path)")
+        }
+    }
+
+    public func isInsideAllowedRoot(_ path: String) -> Bool {
+        allowedRoots.contains { root in path == root || path.hasPrefix(root + "/") }
+    }
+
+    func isTopLevel(_ path: String) -> Bool {
+        let parent = canonical(URL(fileURLWithPath: path).deletingLastPathComponent().path)
+        return allowedRoots.contains(parent)
+    }
+
+    /// Walks up from the file to its allowed root looking for repo / package markers.
+    func enclosingProject(of url: URL) -> String? {
+        var dir = URL(fileURLWithPath: canonical(url.path))
+        var isDir: ObjCBool = false
+        if !(FileManager.default.fileExists(atPath: dir.path, isDirectory: &isDir) && isDir.boolValue) {
+            dir = dir.deletingLastPathComponent()
+        }
+        while isInsideAllowedRoot(dir.path), !allowedRoots.contains(dir.path) {
+            for marker in Self.projectMarkers where FileManager.default.fileExists(atPath: dir.appendingPathComponent(marker).path) {
+                return dir.lastPathComponent
+            }
+            dir = dir.deletingLastPathComponent()
+        }
+        return nil
+    }
+
+    /// "Invoice.pdf" → "Invoice 2.pdf" → "Invoice 3.pdf"… until free.
+    public static func freeURL(_ url: URL) -> URL {
+        let fm = FileManager.default
+        if !fm.fileExists(atPath: url.path) { return url }
+        let dir = url.deletingLastPathComponent()
+        let stem = url.deletingPathExtension().lastPathComponent
+        let ext = url.pathExtension
+        for n in 2...9999 {
+            let name = ext.isEmpty ? "\(stem) \(n)" : "\(stem) \(n).\(ext)"
+            let candidate = dir.appendingPathComponent(name)
+            if !fm.fileExists(atPath: candidate.path) { return candidate }
+        }
+        return dir.appendingPathComponent("\(stem) \(UUID().uuidString.prefix(6))" + (ext.isEmpty ? "" : ".\(ext)"))
+    }
+}

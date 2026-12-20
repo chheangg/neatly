@@ -1,0 +1,55 @@
+# Xcode project for the Neatly app. Generate with: xcodegen generate  (scripts/app.sh does it for you)
+# The core lives in the Swift package (Package.swift); the app and its bundled CLI both link NeatlyCore.
+name: Neatly
+options:
+  bundleIdPrefix: app.neatly
+  deploymentTarget:
+    macOS: "26.0"
+  createIntermediateGroups: true
+packages:
+  Neatly:
+    path: .
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    MARKETING_VERSION: "0.4.0"
+    CURRENT_PROJECT_VERSION: "2"
+    CODE_SIGN_STYLE: Automatic
+    CODE_SIGN_IDENTITY: "-"
+    ENABLE_HARDENED_RUNTIME: YES
+targets:
+  Neatly:
+    type: application
+    platform: macOS
+    sources: [App/Neatly]
+    dependencies:
+      - package: Neatly
+        product: NeatlyCore
+      - target: neatly-cli
+        embed: true
+        copy:
+          destination: wrapper
+          subpath: Contents/Helpers   # not MacOS/: "neatly" and "Neatly" collide on a case-insensitive disk
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.neatly.Neatly
+        PRODUCT_NAME: Neatly
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Neatly
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.productivity
+        INFOPLIST_KEY_NSHumanReadableCopyright: "© 2026 Evan Ly"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        ENABLE_APP_SANDBOX: NO
+  neatly-cli:
+    type: tool
+    platform: macOS
+    sources: [Sources/neatly]
+    dependencies:
+      - package: Neatly
+        product: NeatlyCore
+    settings:
+      base:
+        PRODUCT_NAME: neatly
+        PRODUCT_BUNDLE_IDENTIFIER: app.neatly.cli
+        SKIP_INSTALL: YES
