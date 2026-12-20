@@ -55,6 +55,8 @@ final class Store {
         let p = engine.plans.pending()
         if p.items != pending?.items { pending = p }
         pendingCount = p.items.count
+        let charging = Power.onCharger
+        if charging != onCharger { onCharger = charging }
         let look = LookSummary.last(engine)
         if look != lastLook { lastLook = look; if let look { notify(look) } }
         // The slow parts (asking launchd, listing every watched folder) run off the main thread,
@@ -78,6 +80,8 @@ final class Store {
     private var refreshingSlow = false
     /// Watched folders macOS hasn't let Neatly into.
     var blockedRoots: Set<String> = []
+    /// Plugged in? Read each refresh, so the sidebar can say a due look is waiting for the charger.
+    var onCharger = true
 
     // MARK: Watched folders (the person's list; the preset only suggests)
 

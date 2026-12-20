@@ -724,6 +724,8 @@ struct LookRow: View {
                 ForEach(Self.choices, id: \.1) { Text($0.0).tag($0.1) }
             }
             .pickerStyle(.inline)
+            Divider()
+            Toggle("Only While Charging", isOn: Binding(get: { store.settings.lookOnlyCharging }, set: { v in store.update { $0.lookOnlyCharging = v } }))
         } label: {
             HStack(spacing: 8) {
                 Image(systemName: "arrow.triangle.2.circlepath").foregroundStyle(.secondary).frame(width: 18)
@@ -738,7 +740,7 @@ struct LookRow: View {
             .contentShape(.rect)
         }
         .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
-        .help("Neatly looks over your watched folders again on this schedule, so new rules apply to older files")
+        .help("Neatly looks over your watched folders again on this schedule, so new rules apply to older files. With Only While Charging, it waits until your Mac is plugged in and keeps it awake only while it looks.")
         .pointerStyle(.link)
     }
 
@@ -747,10 +749,11 @@ struct LookRow: View {
         guard h > 0 else { return "Off" }
         let every = h >= 24 ? "daily" : "every \(Int(h))h"
         if store.looking { return "Looking now…" }
-        guard let last = store.lastLook else { return "\(every) · soon" }
+        let waiting = store.settings.lookOnlyCharging && !store.onCharger
+        guard let last = store.lastLook else { return waiting ? "\(every) · waiting for charger" : "\(every) · soon" }
         let next = last.time.addingTimeInterval(h * 3600)
         let left = next.timeIntervalSinceNow
-        if left <= 60 { return "\(every) · soon" }
+        if left <= 60 { return waiting ? "\(every) · waiting for charger" : "\(every) · soon" }
         let mins = Int(left / 60)
         return "\(every) · next in " + (mins >= 60 ? "\(mins / 60)h \(mins % 60)m" : "\(mins)m")
     }
