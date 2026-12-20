@@ -186,6 +186,9 @@ public enum Insights {
     /// Spotlight search (names and contents), limited to allowed folders.
     public static func search(_ query: String, in folders: [String], limit: Int = 20, byName: Bool = false) -> [String] {
         var out: [String] = []
+        // A query starting with "-" would be read by mdfind as an option.
+        let query = String(query.drop(while: { $0 == "-" })).trimmingCharacters(in: .whitespaces)
+        guard !query.isEmpty, limit > 0 else { return [] }
         for folder in folders where out.count < limit {
             let p = Process()
             p.executableURL = URL(fileURLWithPath: "/usr/bin/mdfind")

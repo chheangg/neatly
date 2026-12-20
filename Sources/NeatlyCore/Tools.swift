@@ -25,6 +25,8 @@ enum Tools {
                 let p = e.planner()
                 let map = FolderMap(roots: p.roots, policy: p.policy)
                 var c = card; c.path = tilde(c.path)
+                // Neatly is not a way to read files outside the person's folders.
+                if !p.policy.isInsideAllowedRoot(canonical(url.path)) { c.textSnippet = nil }
                 return AnyEncodable(DescribeOut(card: c, judgment: j,
                     homes: map.rank(card, j).map { PlacementMatch(folder: tilde($0.folder), score: $0.score, why: $0.why) },
                     untouchable: p.policy.refusal(for: url)))
@@ -120,14 +122,21 @@ enum Tools {
             Tool(name: "import_preset", summary: "Import a preset from a .json file (e.g. one someone shared). Set active=true to use it now.",
                  params: [ToolParam("path", "string", required: true, "Path to the .json file"),
                           ToolParam("active", "boolean", "Switch to it")], mutates: true) { a, _ in
-                let p = try PresetStore.importFile(URL(fileURLWithPath: expand(a["path"]?.string ?? "")), dir: e.presetsDir)
+                let from = URL(fileURLWithPath: expand(a["path"]?.string ?? ""))
+                guard from.pathExtension.lowercased() == "json" else { throw NeatlyError.badArgument("path must be a .json file") }
+                let p: Preset
+                do { p = try PresetStore.importFile(from, dir: e.presetsDir) }
+                catch let err as NeatlyError { throw err }
+                catch { throw NeatlyError.badArgument("not a Neatly preset") }
                 if a["active"]?.bool == true { var s = e.settings; s.preset = p.name; try e.settingsStore.save(s) }
                 return AnyEncodable(["imported": p.name])
             },
 
             Tool(name: "export_preset", summary: "Write a preset to a .json file to share it.",
-                 params: [ToolParam("name", "string", required: true, "Preset name"), ToolParam("path", "string", required: true, "Where to write the .json")], mutates: false) { a, _ in
+                 params: [ToolParam("name", "string", required: true, "Preset name"), ToolParam("path", "string", required: true, "Where to write the new .json (never an existing file)")], mutates: true) { a, _ in
                 let to = URL(fileURLWithPath: expand(a["path"]?.string ?? ""))
+                guard to.pathExtension.lowercased() == "json" else { throw NeatlyError.badArgument("path must end in .json") }
+                try SafetyPolicy(allowedRoots: e.settings.allowedRoots).checkDestination(to)   // inside their folders, never overwriting
                 try PresetStore.export(a["name"]?.string ?? "", to: to, dir: e.presetsDir)
                 return AnyEncodable(["exported": tilde(to.path)])
             },
@@ -172,7 +181,7 @@ enum Tools {
                         "2 Measure: eval limit=120. Write down precision and read every mistake: each one is a preference Neatly hasn't learned.",
                         "3 Words: vocabulary json=… adds their subjects (course codes, project names, topic words), synonyms and group names. Merge with what vocabulary returns; never drop their words.",
                         "4 Rules: add_rule for each pattern that keeps coming back (a client, a document type, a course). Point to_folder at a folder they ALREADY have; prefer text_contains or name_matches; write the description in their words.",
-                        "5 Preset: preset name=<active> → change only fields that exist → save_preset name=\"Mine\" active=true. Summary says what you changed.",
+                        "5 Preset: preset name=<active> returns its JSON. Change only fields that exist, set \"name\" to \"Mine\" and \"summary\" to what you changed, then save_preset json=<that JSON> active=true.",
                         "6 Propose: plan paths=[~/Downloads] and reorganize round=1. Read every item and its why. revise_plan: drop guesses, wrong homes and anything private you are unsure of; redirect with to. Never move files into Downloads or out of their projects.",
                         "7 Show the person the list (from → to) and apply only with their yes; apply plan_id=… only=[…] (unchecked items are never proposed again).",
                         "8 Measure again: eval limit=120. If precision dropped, remove_rule or revert the vocabulary change that caused it.",
@@ -200,17 +209,19 @@ enum Tools {
                  ], mutates: false) { a, _ in
                 var plan = a["plan_id"]!.string! == "pending" ? e.plans.pending() : try e.plans.load(a["plan_id"]!.string!)
                 guard case .array(let changes)? = a["changes"] else { throw NeatlyError.badArgument("changes must be a list") }
+                var unknown: [String] = []
                 for case .object(let c) in changes {
-                    guard let id = c["id"]?.string, let i = plan.items.firstIndex(where: { $0.id == id }) else { continue }
+                    guard let id = c["id"]?.string, let i = plan.items.firstIndex(where: { $0.id == id }) else { unknown.append(c["id"]?.string ?? "?"); continue }
                     if c["drop"]?.bool == true { plan.items.remove(at: i); continue }
                     var item = plan.items[i]
                     var dest = URL(fileURLWithPath: item.destination)
                     if let to = c["to"]?.string {
-                        let folder = to.hasPrefix("/") || to.hasPrefix("~") ? expand(to) : URL(fileURLWithPath: e.settings.documentsDir).appendingPathComponent(to).path
+                        let folder = e.planner().resolve(to)
                         dest = URL(fileURLWithPath: folder).appendingPathComponent(dest.lastPathComponent)
                     }
                     if let name = c["name"]?.string {
                         var n = NameQuality.sanitize(name)
+                        guard !n.isEmpty, !n.hasPrefix(".") else { throw NeatlyError.badArgument("item \(id): '\(name)' isn't a usable name") }
                         let ext = URL(fileURLWithPath: item.source).pathExtension
                         if !ext.isEmpty && !n.lowercased().hasSuffix("." + ext.lowercased()) { n += "." + ext }
                         dest = dest.deletingLastPathComponent().appendingPathComponent(n)
@@ -222,9 +233,9 @@ enum Tools {
                     item.newFolder = !FileManager.default.fileExists(atPath: dest.deletingLastPathComponent().path)
                     item.why.append("revised")
                     item.decidedBy = "agent"
-                    item.auto = true
                     plan.items[i] = item
                 }
+                if !unknown.isEmpty { throw NeatlyError.badArgument("no item \(unknown.joined(separator: ", ")) in plan \(plan.id); nothing changed") }
                 try e.plans.save(plan)
                 return AnyEncodable(PlanOut(plan))
             },
@@ -245,6 +256,7 @@ enum Tools {
                  mutates: true) { a, actor in
                 let src = URL(fileURLWithPath: expand(a["path"]!.string!))
                 var n = NameQuality.sanitize(a["name"]!.string!)
+                guard !n.isEmpty, !n.hasPrefix(".") else { throw NeatlyError.badArgument("'\(a["name"]!.string!)' isn't a usable name") }
                 if !src.pathExtension.isEmpty && !n.lowercased().hasSuffix("." + src.pathExtension.lowercased()) { n += "." + src.pathExtension }
                 let entry = try e.executor().move(src, to: src.deletingLastPathComponent().appendingPathComponent(n), op: "rename", actor: actor)
                 return AnyEncodable(ActionOut(id: entry.id, from: tilde(entry.from), to: tilde(entry.to)))
@@ -271,7 +283,7 @@ enum Tools {
             },
 
             Tool(name: "learned", summary: "What Neatly learned from the person: files they moved or renamed after Neatly placed them (corrections), and rules worth adding because of them. Accept one with add_rule; dismiss with dismiss_suggestion.",
-                 params: [ToolParam("check", "boolean", "Look for new corrections first (default true)")], mutates: false) { a, _ in
+                 params: [ToolParam("check", "boolean", "Look for new corrections first (default true; records them)")], mutates: true) { a, _ in
                 let c = Corrections(journal: e.journal)
                 if a["check"]?.bool ?? true { c.check() }
                 let recent = e.journal.corrections(limit: 20).map { ["from": tilde($0.neatlyPath), "to": tilde($0.userPath), "category": $0.category ?? ""] }
@@ -312,7 +324,7 @@ enum Tools {
                     throw NeatlyError.badArgument("a rule needs at least one condition")
                 }
                 if rule.toFolder == nil && rule.renameTo == nil { throw NeatlyError.badArgument("a rule needs to_folder or rename_to") }
-                if let r = rule.nameMatches, (try? NSRegularExpression(pattern: r)) == nil { throw NeatlyError.badArgument("name_matches is not a valid regex") }
+                if let r = rule.nameMatches, let why = Rule.safePattern(r) { throw NeatlyError.badArgument("name_matches \(why)") }
                 try e.rules.add(rule)
                 let p = e.planner()
                 let matches = p.candidates(e.settings.watchRoots).files.filter { rule.matches(FileInspector.card(for: $0)) }
@@ -326,6 +338,8 @@ enum Tools {
             Tool(name: "space", summary: "What's taking space under a folder: totals by kind, and reclaimable buckets (large, untouched 90d, installers, duplicates).",
                  params: [ToolParam("path", "string", "Folder (default: home)")], mutates: false) { a, _ in
                 let root = expand(a["path"]?.string ?? "~")
+                let home = canonical(FileManager.default.homeDirectoryForCurrentUser.path)
+                guard root == home || root.hasPrefix(home + "/") else { throw NeatlyError.unsafe("space looks inside the home folder only") }
                 var r = Insights.space(root, policy: SafetyPolicy(allowedRoots: e.settings.allowedRoots))
                 r.path = tilde(r.path)
                 r.reclaimable = r.reclaimable.map { b in var b = b; b.top = b.top.map { .init(path: tilde($0.path), bytes: $0.bytes) }; return b }
@@ -339,7 +353,9 @@ enum Tools {
 
             Tool(name: "tree", summary: "Folder outline with file counts and a few sample names. Use it to learn how the person organizes.",
                  params: [ToolParam("path", "string", "Folder (default: Documents)"), ToolParam("depth", "integer", "Default 2")], mutates: false) { a, _ in
-                AnyEncodable(Insights.tree(expand(a["path"]?.string ?? e.settings.documentsDir), depth: Int(a["depth"]?.double ?? 2)))
+                let root = expand(a["path"]?.string ?? e.settings.documentsDir)
+                guard SafetyPolicy(allowedRoots: e.settings.allowedRoots).isInsideAllowedRoot(root) else { throw NeatlyError.unsafe("tree looks inside Neatly's folders only") }
+                return AnyEncodable(Insights.tree(root, depth: min(Int(a["depth"]?.double ?? 2), 6)))
             },
 
             Tool(name: "settings", summary: "Read settings.", params: [], mutates: false) { _, _ in AnyEncodable(e.settings) },

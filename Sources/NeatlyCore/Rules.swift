@@ -21,12 +21,25 @@ public struct Rule: Codable, Sendable, Equatable, Identifiable {
     public var createdBy: String
     public var created: Date
 
+    /// Why a regex the person or an agent wrote can't be used, or nil. Too long, broken, or a nested
+    /// repeat like (a+)+ that can take forever on one file name (and would hang every plan and the watcher).
+    public static func safePattern(_ r: String) -> String? {
+        if r.count > 200 { return "longer than 200 characters" }
+        if (try? NSRegularExpression(pattern: r)) == nil { return "not a valid regex" }
+        // A group that repeats something, itself repeated: (a+)+, (\w*)*, (x|y+){2,}
+        if r.range(of: #"\((?:[^()\\]|\\.)*(?:[+*]|\{\d+,\d*\})(?:[^()\\]|\\.)*\)(?:[+*]|\{\d+,\d*\})"#, options: .regularExpression) != nil {
+            return "repeats a repeat, like (a+)+, which can hang"
+        }
+        if r.range(of: #"\\\d+"#, options: .regularExpression) != nil { return "uses a backreference" }
+        return nil
+    }
+
     public func matches(_ card: FileCard) -> Bool {
         guard enabled else { return false }
         if sourceContains == nil, nameMatches == nil, extensions == nil, textContains == nil, kind == nil, fromFolder == nil { return false }
         if let from = fromFolder.map({ canonical(NeatlyCore.expand($0)) }), !canonical(card.path).hasPrefix(from + "/") { return false }
         if let s = sourceContains?.lowercased(), !(card.sourceURL?.lowercased().contains(s) ?? false) { return false }
-        if let r = nameMatches, card.name.range(of: r, options: [.regularExpression, .caseInsensitive]) == nil { return false }
+        if let r = nameMatches, Self.safePattern(r) != nil || card.name.range(of: r, options: [.regularExpression, .caseInsensitive]) == nil { return false }
         if let exts = extensions?.map({ $0.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: ".")) }), !exts.contains(card.ext) { return false }
         if let words = textContains, !words.isEmpty {
             let raw = (card.textSnippet ?? "") + " " + card.name

@@ -100,7 +100,11 @@ default:
             let param = tool.params.first { $0.name == key }
             if i + 1 < argv.count, !argv[i + 1].hasPrefix("--") {
                 let v = argv[i + 1]
-                if param?.type == "array" {
+                if param?.type == "array", v.hasPrefix("[") || v.hasPrefix("{"),
+                   let parsed = try? JSONDecoder().decode(JSONValue.self, from: Data(v.utf8)) {
+                    // JSON from the command line: a list, or one object (revise_plan --changes '{"id":"1","drop":true}')
+                    if case .array = parsed { args[key] = parsed } else { args[key] = .array((args[key].flatMap { if case .array(let a) = $0 { a } else { nil } } ?? []) + [parsed]) }
+                } else if param?.type == "array" {
                     var list = args[key]?.strings ?? []
                     list += JSONValue.string(v).strings ?? []
                     args[key] = .array(list.map(JSONValue.string))

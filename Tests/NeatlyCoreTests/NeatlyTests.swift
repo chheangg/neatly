@@ -69,6 +69,58 @@ struct Sandbox {
     }
 }
 
+@Suite struct AuditAgentTests {
+    func fails(_ sb: Sandbox, _ tool: String, _ args: Args) async -> Bool {
+        do { _ = try await sb.engine.call(tool, args); return false } catch { return true }
+    }
+
+    @Test func exportNeverOverwritesAndStaysInTheirFolders() async throws {
+        let sb = try Sandbox()
+        try sb.file("Documents/thesis.json", "precious")
+        #expect(await fails(sb, "export_preset", ["name": .string("default"), "path": .string(sb.path("Documents/thesis.json").path)]))
+        #expect(try String(contentsOf: sb.path("Documents/thesis.json"), encoding: .utf8) == "precious")
+        #expect(await fails(sb, "export_preset", ["name": .string("default"), "path": .string(sb.root.appendingPathComponent("out.json").path)]))
+        #expect(await fails(sb, "export_preset", ["name": .string("default"), "path": .string(sb.path("Documents/notes.txt").path)]))
+        _ = try await sb.engine.call("export_preset", ["name": .string("default"), "path": .string(sb.path("Documents/mine.json").path)])
+        #expect(sb.exists("Documents/mine.json"))
+    }
+
+    @Test func badArgumentsAreErrorsNotCrashes() async throws {
+        let sb = try Sandbox()
+        #expect(await fails(sb, "describe", ["path": .null]))
+        #expect(await fails(sb, "describe", ["path": .array([.string("a")])]))
+        #expect(await fails(sb, "search", ["query": .string("x"), "limit": .number(1e300)]))
+        #expect(await fails(sb, "search", ["query": .string("x"), "limit": .number(-1)]))
+        #expect(await fails(sb, "activity", ["limit": .string("nan")]))
+        #expect(await fails(sb, "plan", ["pahts": .array([])]), "a typo is not ignored")
+        #expect(await fails(sb, "set", ["brain": .string("banana")]))
+    }
+
+    @Test func runawayRegexesAreRefused() async throws {
+        let sb = try Sandbox()
+        #expect(await fails(sb, "add_rule", ["description": .string("x"), "name_matches": .string("^(a+)+$"), "to_folder": .string("X")]))
+        #expect(sb.engine.rules.all().isEmpty)
+        #expect(Rule.safePattern(#"(?i)(purchase order|\bPO[- _]?\d)"#) == nil)
+        #expect(Rule.safePattern(Preset.courseCode.regex) == nil)
+    }
+
+    @Test func describeDoesNotReadOutsideTheirFolders() async throws {
+        let sb = try Sandbox()
+        let secret = sb.root.appendingPathComponent("secret.txt"); try Data("secret stuff".utf8).write(to: secret)
+        let out = try JSONOut.encode(try await sb.engine.call("describe", ["path": .string(secret.path)]), pretty: false)
+        #expect(!out.contains("secret stuff"))
+        #expect(await fails(sb, "tree", ["path": .string(sb.root.path)]))
+    }
+
+    @Test func reviseWithAnUnknownIdChangesNothing() async throws {
+        let sb = try Sandbox()
+        try sb.file("Downloads/IMG_1.jpg"); try sb.file("Downloads/IMG_2.jpg"); try sb.file("Downloads/IMG_3.jpg")
+        let p = await sb.plan(); try sb.engine.plans.save(p)
+        #expect(await fails(sb, "revise_plan", ["plan_id": .string(p.id), "changes": .array([.object(["id": .string("99"), "drop": .bool(true)])])]))
+        #expect(await fails(sb, "apply", ["plan_id": .string("../../x")]))
+    }
+}
+
 @Suite struct AuditSafetyTests {
     func item(_ id: String, _ src: URL, _ dst: URL, folder: Bool = false) -> PlanItem {
         PlanItem(id: id, source: src.path, destination: dst.path, renames: false, moves: true, newFolder: true, category: .other,

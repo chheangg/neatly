@@ -47,10 +47,51 @@ public final class Engine: @unchecked Sendable {
         guard let t = tool(name) else {
             throw NeatlyError.badArgument("unknown tool '\(name)'. Tools: \(tools.map(\.name).joined(separator: ", "))")
         }
-        for p in t.params where p.required && args[p.name] == nil {
-            throw NeatlyError.badArgument("\(name) needs '\(p.name)': \(p.help)")
+        return try await t.run(try Self.checked(args, for: t), actor)
+    }
+
+    /// Arguments as the tool declared them, or a clear error: unknown names (a typo must not silently
+    /// change what a call does), wrong types, values outside an enum, numbers that aren't sane counts.
+    /// Tools can then read what they declared without crashing the server.
+    static func checked(_ args: Args, for t: Tool) throws -> Args {
+        var out: Args = [:]
+        for (k, v) in args {
+            guard let p = t.params.first(where: { $0.name == k }) else {
+                throw NeatlyError.badArgument("\(t.name) has no '\(k)'. It takes: \(t.params.map(\.name).joined(separator: ", "))")
+            }
+            if case .null = v { continue }   // null = not given
+            switch p.type {
+            case "integer", "number":
+                guard let d = v.double else { throw NeatlyError.badArgument("\(t.name) '\(k)' must be a number") }
+                guard d >= 0, d <= 1_000_000 else { throw NeatlyError.badArgument("\(t.name) '\(k)' must be between 0 and 1000000") }
+                out[k] = .number(p.type == "integer" ? d.rounded() : d)
+            case "string":
+                guard let s = v.string else { throw NeatlyError.badArgument("\(t.name) '\(k)' must be a string") }
+                if let opts = p.options, !opts.contains(s) {
+                    throw NeatlyError.badArgument("\(t.name) '\(k)' must be one of: \(opts.joined(separator: ", "))")
+                }
+                out[k] = .string(s)
+            case "boolean":
+                guard let b = v.bool else { throw NeatlyError.badArgument("\(t.name) '\(k)' must be true or false") }
+                out[k] = .bool(b)
+            case "array":
+                switch v {
+                case .array(let a):
+                    if p.items == "string", a.contains(where: { $0.string == nil }) { throw NeatlyError.badArgument("\(t.name) '\(k)' must be a list of strings") }
+                    if p.items == "object", a.contains(where: { if case .object = $0 { return false }; return true }) {
+                        throw NeatlyError.badArgument("\(t.name) '\(k)' must be a list of objects")
+                    }
+                    out[k] = v
+                case .string where p.items != "object": out[k] = v     // "a, b" from the CLI
+                default: throw NeatlyError.badArgument("\(t.name) '\(k)' must be a list")
+                }
+            default: out[k] = v
+            }
         }
-        return try await t.run(args, actor)
+        for p in t.params where p.required && out[p.name] == nil {
+            throw NeatlyError.badArgument("\(t.name) needs '\(p.name)': \(p.help)")
+        }
+        return out
     }
 }
 

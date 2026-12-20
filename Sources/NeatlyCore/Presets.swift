@@ -87,7 +87,7 @@ public struct Preset: Codable, Sendable, Equatable {
     public func topic(for card: FileCard, category: Category) -> String? {
         let hay = card.stem + " " + (card.textSnippet?.prefix(300) ?? "")
         for p in topicPatterns where p.category == nil || p.category == category {
-            guard let re = try? NSRegularExpression(pattern: p.regex),
+            guard Rule.safePattern(p.regex) == nil, let re = try? NSRegularExpression(pattern: p.regex),
                   let m = re.firstMatch(in: hay, range: NSRange(hay.startIndex..., in: hay)) else { continue }
             let parts = (1..<m.numberOfRanges).compactMap { Range(m.range(at: $0), in: hay).map { String(hay[$0]) } }
             if !parts.isEmpty { return parts.joined(separator: " ").uppercased() }
@@ -130,7 +130,9 @@ public enum PresetStore {
 
     public static func decode(_ data: Data) throws -> Preset {
         let p = try JSONDecoder().decode(Preset.self, from: data)
-        for t in p.topicPatterns { _ = try NSRegularExpression(pattern: t.regex) }   // refuse broken patterns up front
+        for t in p.topicPatterns {   // refuse broken or runaway patterns up front
+            if let why = Rule.safePattern(t.regex) { throw NeatlyError.badArgument("topic pattern \(t.regex): \(why)") }
+        }
         guard !slug(p.name).isEmpty else { throw NeatlyError.badArgument("preset name") }
         return p
     }

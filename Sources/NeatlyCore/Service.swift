@@ -28,6 +28,7 @@ public struct WatchService {
         try fm.createDirectory(at: binary.deletingLastPathComponent(), withIntermediateDirectories: true)
         if fm.fileExists(atPath: binary.path) { try fm.removeItem(at: binary) } // our own copy, not a user file
         try fm.copyItem(at: executable, to: binary)
+        Self.clearQuarantine(binary)   // a downloaded app's flag comes along with the copy; launchd would kill it
         try fm.createDirectory(at: plist.deletingLastPathComponent(), withIntermediateDirectories: true)
         var env: [String: String] = [:]
         if let h = ProcessInfo.processInfo.environment["NEATLY_HOME"] { env["NEATLY_HOME"] = h }
@@ -49,6 +50,13 @@ public struct WatchService {
         let r = Self.run("/bin/launchctl", ["bootstrap", "gui/\(getuid())", plist.path])
         if r.status != 0 { throw NeatlyError.io("launchctl: \(r.text)") }
         return plist
+    }
+
+    /// Drop the "downloaded from the internet" flag from Neatly's own command-line tool. Once the person
+    /// opened the app (Open Anyway), its bundled tool is theirs to run; with the flag, macOS kills it
+    /// on launch, so the background watcher and AI connections would silently fail.
+    public static func clearQuarantine(_ url: URL) {
+        removexattr(url.path, "com.apple.quarantine", 0)
     }
 
     public func uninstall() throws {

@@ -526,7 +526,9 @@ final class Store {
     /// The CLI shipped inside the app (Contents/Helpers/neatly): runs the watcher and the MCP server.
     static var cli: URL? {
         let u = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/neatly")
-        return FileManager.default.isExecutableFile(atPath: u.path) ? u : nil
+        guard FileManager.default.isExecutableFile(atPath: u.path) else { return nil }
+        WatchService.clearQuarantine(u)   // the app was opened, so its tool may run too (AI apps launch it directly)
+        return u
     }
 
     private func run(_ body: @escaping () throws -> Void) {

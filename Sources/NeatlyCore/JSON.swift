@@ -29,15 +29,15 @@ public enum JSONValue: Codable, Sendable, Equatable {
     public var string: String? {
         switch self {
         case .string(let s): return s
-        case .number(let n): return n == n.rounded() ? String(Int(n)) : String(n)
+        case .number(let n): return n.isFinite && abs(n) < 1e15 && n == n.rounded() ? String(Int(n)) : String(n)
         case .bool(let b): return String(b)
         default: return nil
         }
     }
     public var double: Double? {
         switch self {
-        case .number(let n): return n
-        case .string(let s): return Double(s)
+        case .number(let n): return n.isFinite ? n : nil
+        case .string(let s): return Double(s).flatMap { $0.isFinite ? $0 : nil }
         default: return nil
         }
     }

@@ -83,6 +83,7 @@ public final class PlanStore: @unchecked Sendable {
     }
 
     public func load(_ id: String) throws -> Plan {
+        guard !id.isEmpty, id.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-") }) else { throw NeatlyError.badArgument("plan id \(id)") }
         let url = dir.appendingPathComponent("\(id).json")
         guard let d = try? Data(contentsOf: url) else { throw NeatlyError.notFound("plan \(id)") }
         let dec = JSONDecoder(); dec.dateDecodingStrategy = .iso8601
@@ -536,7 +537,7 @@ public struct Planner: Sendable {
         }
     }
 
-    func resolve(_ folder: String) -> String {
+    public func resolve(_ folder: String) -> String {
         if folder.hasPrefix("/") || folder.hasPrefix("~") { return expand(folder) }
         return canonical(URL(fileURLWithPath: settings.documentsDir).appendingPathComponent(folder).path)
     }
