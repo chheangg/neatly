@@ -428,7 +428,7 @@ extension Planner {
         let before = words.count
         words.removeAll { statusWords.contains($0) || $0.range(of: #"^v\d+$|^ver\d*$|^version$"#, options: .regularExpression) != nil }
         if words.count != before { marked = true }
-        if revisedKinds.contains(where: { k in words.contains { $0.hasPrefix(k) } }) {
+        if revisedKinds.contains(where: { k in words.contains { $0 == k || $0 == k + "s" } }) {   // whole words: "coverage" is not a cover letter
             while let last = words.last, Int(last) != nil { words.removeLast(); marked = true }
         }
         return (words.joined(separator: " "), marked)

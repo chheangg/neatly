@@ -43,7 +43,8 @@ public enum Owner {
         let mine = names
         let stem = card.stem.replacingOccurrences(of: #"[_\-.]+"#, with: " ", options: .regularExpression)
         let text = stem + ". " + String((card.textSnippet ?? "").prefix(200))
-        if mine.contains(where: { text.lowercased().contains($0) }) { return false }
+        let words = HeuristicDecider.spaced(text)
+        if mine.contains(where: { words.contains(" " + $0 + " ") }) { return false }   // "dan" is not in "daniel"
         // A resume named with any other word than resume-words ("Daniel_Resume_v10") is someone's resume.
         let lower = stem.lowercased()
         if lower.contains("resume") || lower.contains("résumé") || lower.split(separator: " ").contains("cv") {

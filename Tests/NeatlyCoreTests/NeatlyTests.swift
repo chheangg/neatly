@@ -69,6 +69,74 @@ struct Sandbox {
     }
 }
 
+@Suite struct AuditDecisionTests {
+    func judge(_ sb: Sandbox, _ rel: String, _ text: String) async throws -> Judgment {
+        await sb.engine.brain().judge(FileInspector.card(for: try sb.file(rel, text)))
+    }
+
+    @Test func wordsInsideOtherWordsDontCount() async throws {
+        let sb = try Sandbox()
+        #expect(try await judge(sb, "Downloads/novel chapter dragons.txt", "the first draft of the story").category == .other)
+        #expect(try await judge(sb, "Downloads/garden club notes.txt", "notes from our first meeting").category == .other)
+        #expect(try await judge(sb, "Downloads/family plans.txt", "Our current plans for the different parents").category == .other)
+        #expect(try await judge(sb, "Downloads/volunteers.txt", "Unpaid volunteer schedule").category == .other)
+        #expect(try await judge(sb, "Downloads/jazz improvisation exercises.txt", "scales").category == .other)
+        #expect(try await judge(sb, "Downloads/Podcast ep 12 transcript.txt", "welcome back to the show").category == .other)
+        #expect(try await judge(sb, "Downloads/w2 form.txt", "Form W-2 Wage and Tax Statement").category == .taxes)
+    }
+
+    @Test func nothingIsFiledInPersonalOnAGuess() async throws {
+        let sb = try Sandbox()
+        try sb.file("Documents/Personal/Passport scan.txt", "passport")
+        try sb.file("Downloads/tomato growing guide.txt", "It is advisable to water daily.")
+        try sb.file("Downloads/jazz improvisation exercises.txt", "scales and modes")
+        let plan = await sb.plan()
+        #expect(!plan.items.contains { $0.destination.contains("/Personal/") && $0.auto })
+    }
+
+    @Test func monthsAndYearsAreNotCourseCodes() {
+        #expect(FolderMap.codes("Acme invoice May 2024").isEmpty)
+        #expect(FolderMap.codes("Report Dec 2026").isEmpty)
+        #expect(FolderMap.codes("COVID 19 notes").isEmpty)
+        #expect(FolderMap.codes("Paris 2024 trip").isEmpty)
+        #expect(FolderMap.codes("CS 2110 prelim") == ["CS 2110"])
+        #expect(FolderMap.codes("CSE21_Final") == ["CSE 21"])
+    }
+
+    @Test func aNewMonthJoinsTheInvoicesFolder() async throws {
+        let sb = try Sandbox()
+        for m in ["Mar", "Apr"] { try sb.file("Documents/Invoices/Acme invoice \(m) 2024.txt", "Invoice. Amount due $40") }
+        try sb.file("Downloads/Acme invoice May 2024.txt", "Invoice. Amount due $40")
+        let plan = await sb.plan()
+        #expect(plan.items.first?.destination.contains("/Documents/Invoices/") == true, "\(plan.items.map(\.destination))")
+    }
+
+    @Test func heuristicNamesNeverQuoteTheFile() async throws {
+        let sb = try Sandbox()
+        let j = try await judge(sb, "Downloads/scan0001.txt", "Patient Maria Gonzalez DOB 03 14 1988. Diagnosis follows.")
+        #expect(!(j.title ?? "").contains("Maria") && !(j.title ?? "").contains("1988"))
+    }
+
+    @Test func shortNamesCanBeGoodNames() {
+        for n in ["CV", "W2", "NDA", "合同", "发票", "이력서"] { #expect(NameQuality.badness(n) < NameQuality.renameThreshold, "\(n)") }
+    }
+
+    @Test func onlyImagesAreScreenshots() async throws {
+        let sb = try Sandbox()
+        #expect(try await judge(sb, "Downloads/Screenshot tips for the team.txt", "how to take screenshots").category != .screenshots)
+    }
+
+    @Test func yourResumeForARoleIsYours() {
+        let card = { (n: String) in FileCard(path: "/x/\(n).pdf", name: "\(n).pdf", stem: n, ext: "pdf", kind: .document, size: 1, labels: [], tags: [], nameBadness: 0) }
+        #expect(!Owner.belongsToSomeoneElse(card("Resume_Product_Designer")))
+        #expect(!Owner.belongsToSomeoneElse(card("resume software engineer")))
+    }
+
+    @Test func statementsAreNotOlderVersionsOfEachOther() {
+        #expect(!Vocabulary.revisedKinds.contains("statement") && !Vocabulary.revisedKinds.contains("paper"))
+    }
+}
+
 @Suite struct AuditAgentTests {
     func fails(_ sb: Sandbox, _ tool: String, _ args: Args) async -> Bool {
         do { _ = try await sb.engine.call(tool, args); return false } catch { return true }

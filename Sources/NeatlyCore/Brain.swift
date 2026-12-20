@@ -71,7 +71,7 @@ public struct Brain: Sendable {
         // The person's own resume / transcript / ID is a personal record, whatever the model called it.
         let s = card.stem.lowercased()
         if j.category != .personal, ["resume", "résumé", "transcript", "passport", "i-20", "i20", "visa", "birth certificate"].contains(where: s.contains),
-           Owner.names.contains(where: s.contains) {
+           Owner.names.contains(where: { HeuristicDecider.spaced(card.stem).contains(" " + $0 + " ") }) {
             j.category = .personal
         }
         // Personal means the person's own records. Someone else's resume is not; group those by topic.
@@ -98,7 +98,8 @@ public struct Brain: Sendable {
         if FileInspector.isScreenCapture(card) {
             return Judgment(title: nil, category: .screenshots, topic: nil, confidence: 0.95, source: "screenshot")
         }
-        if let hit = cache?.get(card) { return Self.adjust(hit, card) }
+        // A guess made without the model (Apple Intelligence off or still downloading) is redone once it is here.
+        if let hit = cache?.get(card), !(hit.source == "heuristic" && model != nil) { return Self.adjust(hit, card) }
         var j: Judgment
         if let model, let m = try? await model.judge(card) { j = m } else { j = fallback.heuristic(card) }
         j.title = NameQuality.usableTitle(j.title, replacing: card)
@@ -114,18 +115,29 @@ public struct HeuristicDecider: Decider {
     public init() {}
     public func judge(_ card: FileCard) async throws -> Judgment { heuristic(card) }
 
+    /// Whole words or phrases only ("irs" is not in "first", "rent" not in "current", "paid" not in "unpaid").
     static let keywordCategories: [(Category, [String])] = [
         (.invoices, ["invoice", "bill to", "amount due", "factura"]),
-        (.receipts, ["receipt", "order confirmation", "thank you for your order", "paid"]),
-        (.taxes, ["w-2", "w2", "1099", "tax return", "irs", "1040"]),
-        (.finance, ["statement", "bank", "brokerage", "payout", "balance"]),
-        (.travel, ["boarding pass", "itinerary", "flight", "hotel", "reservation", "eticket", "booking"]),
-        (.home, ["lease", "rent", "landlord", "mortgage", "utility"]),
+        (.receipts, ["receipt", "order confirmation", "thank you for your order", "payment received"]),
+        (.taxes, ["w-2", "w2", "1099", "tax return", "irs", "1040", "tax form"]),
+        (.finance, ["bank statement", "account statement", "statement period", "brokerage", "payout", "account balance", "ending balance"]),
+        (.travel, ["boarding pass", "itinerary", "flight", "hotel", "reservation", "eticket", "booking confirmation"]),
+        (.home, ["lease", "rent", "landlord", "mortgage", "utility bill"]),
         (.health, ["patient", "prescription", "medical", "insurance claim", "lab results"]),
-        (.personal, ["resume", "curriculum vitae", "transcript", "passport", "driver license", "driver's license", "birth certificate", "social security", "visa", "degree audit", "diploma", "id card"]),
+        (.personal, ["resume", "résumé", "curriculum vitae", "academic transcript", "official transcript", "unofficial transcript",
+                     "transcript of records", "passport", "driver license", "driver's license", "birth certificate", "social security",
+                     "visa letter", "visa application", "degree audit", "diploma", "id card"]),
         (.school, ["syllabus", "assignment", "homework", "lecture", "thesis", "midterm", "final exam", "quiz", "problem set"]),
         (.work, ["roadmap", "meeting notes", "proposal", "contract", "offer letter", "agenda"]),
     ]
+
+    /// Does `text` contain `phrase` as whole words? Case and punctuation don't matter ("W-2" = "w 2").
+    static func hasWords(_ spacedText: String, _ phrase: String) -> Bool {
+        spacedText.contains(spaced(phrase))
+    }
+    static func spaced(_ s: String) -> String {
+        " " + s.lowercased().replacingOccurrences(of: #"[^\p{L}\p{N}]+"#, with: " ", options: .regularExpression).trimmingCharacters(in: .whitespaces) + " "
+    }
 
     public func heuristic(_ card: FileCard) -> Judgment {
         let hay = (card.name + " " + (card.textSnippet ?? "") + " " + (card.sourceURL ?? "")).lowercased()
@@ -144,7 +156,8 @@ public struct HeuristicDecider: Decider {
             category = isShot ? .screenshots : .photos; confidence = isShot ? 0.9 : 0.6
         default:
             category = .other
-            if let hit = Self.keywordCategories.first(where: { $0.1.contains(where: hay.contains) }) {
+            let words = Self.spaced(hay)
+            if let hit = Self.keywordCategories.first(where: { $0.1.contains { Self.hasWords(words, $0) } }) {
                 category = hit.0; confidence = 0.75
             }
         }
@@ -155,15 +168,12 @@ public struct HeuristicDecider: Decider {
         return Judgment(title: title, category: category, topic: nil, confidence: confidence, source: "heuristic")
     }
 
-    /// Best-effort readable name without a model: first meaningful line, or category + source + date.
+    /// Best-effort readable name without a model: category + source + date.
     static func titleGuess(_ card: FileCard, category: Category) -> String? {
         let date = DateFormatter.neatly("yyyy-MM-dd").string(from: card.created ?? card.modified ?? Date())
         if card.kind == .image, category == .screenshots { return nil } // screenshot names carry the date already
-        if let line = card.textSnippet?.split(separator: ".").first.map(String.init),
-           line.split(separator: " ").count >= 2 {
-            let t = NameQuality.sanitize(String(line.prefix(60)))
-            if NameQuality.badness(t) < NameQuality.renameThreshold { return t }
-        }
+        // Not the file's first line: without a model that is often a name, a birth date or a diagnosis
+        // ("Patient Maria Gonzalez DOB..."), which doesn't belong in a file name.
         var parts: [String] = []
         if category != .other { parts.append(category.rawValue.hasSuffix("s") ? String(category.rawValue.dropLast()) : category.rawValue) }
         if let d = card.sourceDomain { let s = Tokens.service(d); parts.insert(s.prefix(1).uppercased() + s.dropFirst(), at: 0) }

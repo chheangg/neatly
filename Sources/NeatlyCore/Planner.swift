@@ -283,8 +283,12 @@ public struct Planner: Sendable {
             let precedent = precedentParent(for: j0.category) ?? newParent[j0.category]
             let root = Self.keepsHere(j0.category, in: here) ? here : precedent ?? base(for: j0.category, card: card0)
             var folder: String
+            let mediaRoots = [canonical(settings.musicDir)]
             if key.hasPrefix("category:"), let precedent, !Self.keepsHere(j0.category, in: here) {
                 folder = precedent
+            } else if key.hasPrefix("category:"), mediaRoots.contains(canonical(root)) {
+                // Songs go in Music, not Music/Music (that is the Music app's library).
+                folder = root
             } else {
                 let name = key.hasPrefix("topic:") ? NameQuality.folderName(j0.topic ?? folderName(key)) : folderName(key)
                 // Reuse a folder that means the same ("Math" when this says "Mathematics").

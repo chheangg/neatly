@@ -67,7 +67,7 @@ public enum Vocabulary {
     public static let statusWords: Set<String> = ["final", "finalized", "updated", "update", "draft", "revised", "revise", "revision", "latest", "new", "old", "copy", "edited", "executed"]
 
     /// Document types whose trailing numbers are versions (resume_8, report 3). Elsewhere a number names a different document (PO-5 vs PO-6).
-    public static let revisedKinds: [String] = ["resume", "cv", "cover", "essay", "thesis", "draft", "proposal", "report", "deck", "portfolio", "paper", "manuscript", "statement", "letter"]
+    public static let revisedKinds: [String] = ["resume", "cv", "cover", "essay", "thesis", "draft", "proposal", "report", "deck", "portfolio", "manuscript"]   // not statement, paper, letter: "Statement 01" and "Statement 02" are different months
 
     /// School subjects and the words / course prefixes that name them.
     nonisolated(unsafe) public static var subjects: [(subject: String, words: [String])] = [
@@ -87,8 +87,24 @@ public enum Vocabulary {
     ]
 
     /// Words in resume file names that are not a person's name.
+    /// Short names that mean something: a file called "CV" or "W2" is well named.
+    public static let shortWords: Set<String> = ["cv", "id", "w2", "w9", "w4", "nda", "po", "sow", "rfp", "tos", "faq", "todo", "ssn",
+        "i20", "ds", "tax", "dmv", "irs", "lab", "map", "art", "cat", "dog", "mom", "dad"]
+
+    /// Letters before a number that never make a course code.
+    public static let notCourseWords: Set<String> = ["JAN", "FEB", "MAR", "MARCH", "APR", "APRIL", "MAY", "JUN", "JUNE", "JUL", "JULY",
+        "AUG", "SEP", "SEPT", "OCT", "NOV", "DEC", "FY", "QTR", "TAX", "TAXES", "COVID", "CVE", "RTX", "GTX", "MP", "PHOTO", "SCAN",
+        "FINAL", "DRAFT", "NOTES", "TRIP", "YEAR", "CLASS", "BATCH", "ORDER", "IPHON", "IPAD", "PIXEL", "GALAX"]
+
     public static let resumeWords: Set<String> = ["resume", "résumé", "cv", "curriculum", "vitae", "final", "updated", "update", "new", "copy", "google",
-        "legal", "version", "my", "the", "roast", "review", "draft", "template", "latest", "old", "and", "cover", "letter", "pdf", "edited"]
+        "legal", "version", "my", "the", "roast", "review", "draft", "template", "latest", "old", "and", "cover", "letter", "pdf", "edited",
+        // Job and field words: "Resume_Product_Designer" is the person's own resume for a role, not someone else's.
+        "for", "job", "role", "position", "application", "product", "designer", "design", "graphic", "engineer", "engineering", "software",
+        "developer", "development", "frontend", "backend", "fullstack", "full", "stack", "web", "mobile", "ios", "android", "data",
+        "analyst", "analytics", "scientist", "science", "research", "researcher", "manager", "management", "marketing", "sales",
+        "intern", "internship", "senior", "junior", "lead", "principal", "staff", "consultant", "teacher", "nurse", "accountant",
+        "assistant", "director", "operations", "finance", "writer", "editor", "student", "graduate", "general", "short", "long",
+        "one", "page", "english", "tech", "technical", "business", "customer", "support", "admin", "project", "program", "ux", "ui"]
 
     /// The person's own words, from `<home>/vocabulary.json` (merged over the defaults above). Example:
     /// {"subjects": {"Global Health": ["glhs"]}, "groupNames": {"day": "Lectures"},

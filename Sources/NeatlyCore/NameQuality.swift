@@ -30,7 +30,12 @@ public enum NameQuality {
             score = max(score, value)
         }
         // Few real words → probably a bad name.
-        let words = s.split(whereSeparator: { !$0.isLetter }).filter { $0.count >= 3 }
+        // Short known words ("CV", "W2", "NDA") and non-Latin words (合同, 이력서) count: one ideograph can be a word.
+        let tokens = s.split(whereSeparator: { !($0.isLetter || $0.isNumber) }).map(String.init)
+        let words = tokens.filter { t in
+            t.filter(\.isLetter).count >= 3 || Vocabulary.shortWords.contains(t)
+                || t.unicodeScalars.contains { $0.properties.isIdeographic || (0xAC00...0xD7AF).contains($0.value) || (0x3040...0x30FF).contains($0.value) }
+        }
         if words.isEmpty { score = max(score, 0.85) }
         return score
     }

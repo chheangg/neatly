@@ -60,9 +60,9 @@ public enum FileInspector {
 
     /// macOS screenshot / screen recording (Spotlight flag, or the names macOS and common tools give them).
     public static func isScreenCapture(_ card: FileCard) -> Bool {
+        guard card.kind == .image || card.kind == .video else { return false }   // "Screenshot tips.txt" is a document
         if card.stem.range(of: #"^(Screenshot|Screen Shot|Screen Recording|CleanShot|Bildschirmfoto|Capture d.écran|スクリーンショット)"#,
                            options: [.regularExpression, .caseInsensitive]) != nil { return true }
-        guard card.kind == .image || card.kind == .video else { return false }
         let item = MDItemCreate(nil, card.path as CFString)
         return (item.flatMap { MDItemCopyAttribute($0, "kMDItemIsScreenCapture" as CFString) } as? Bool) == true
     }

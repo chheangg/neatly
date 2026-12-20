@@ -56,6 +56,16 @@ public final class FolderMap: @unchecked Sendable {
         return m
     }
     public static let minScore = 0.45
+
+    /// Evidence that a file is one of the person's records: an ID word, their name in the file name,
+    /// or a record word in the name itself (not just somewhere in the text).
+    static func isPersonalRecord(_ card: FileCard) -> Bool {
+        let head = card.name + " " + String((card.textSnippet ?? "").prefix(300))
+        if head.range(of: Vocabulary.idPattern, options: .regularExpression) != nil { return true }
+        let stem = HeuristicDecider.spaced(card.stem)
+        if Owner.names.contains(where: { $0.count >= 3 && stem.contains(" " + $0.lowercased() + " ") }) { return true }
+        return ["resume", "résumé", "cv", "transcript", "diploma", "degree audit", "birth certificate", "id card"].contains { HeuristicDecider.hasWords(stem, $0) }
+    }
     static let maxDepth = 3
     static let maxFilesPerFolder = 400
     static var skipFolderNames: Set<String> { Vocabulary.skipFolders }
@@ -137,6 +147,11 @@ public final class FolderMap: @unchecked Sendable {
             if ["IMG", "DSC", "PO", "HW", "FA", "SP", "SU", "WI", "VER", "V", "PG", "MB", "GB", "KB", "PXL", "VID", "Q", "TOP", "PS",
                 "DAY", "DAYS", "WEEK", "WK", "ISBN", "LEC", "CH", "UNIT", "PART", "LAB", "ROOM", "NO", "TABLE", "FIG", "PAGE", "SEC", "ED", "VOL",
                 "RFQ", "INV", "REF", "ID", "MAC", "IOS", "WIN", "USB", "HD", "AM", "PM"].contains(letters) { return nil }
+            // Dates and well-known names with numbers: "May 2024", "FY 24", "Q3", "COVID 19", "Tax 2024".
+            if Vocabulary.notCourseWords.contains(letters) { return nil }
+            let digits = ns.substring(with: m.range(at: 2))
+            if let n = Int(digits.prefix(4)), digits.count >= 4, (1950...2099).contains(n),
+               ns.substring(with: m.range(at: 1)) != letters { return nil }   // "Paris 2024": a year; "CS 2110" (capitals): a course
             return letters + " " + ns.substring(with: m.range(at: 2)).uppercased()
         })
     }
@@ -181,7 +196,8 @@ public final class FolderMap: @unchecked Sendable {
             // A folder named after a category ("Finance", "Code") is a weak, generic home: specific folders win.
             if !catHits.isEmpty { score += nameHits.isEmpty ? 0.2 : 0.1; why.append("kind of file: \(j.category.rawValue)") }
             // The person's own records aggregate in their Personal folder, whatever the record is.
-            if j.category == .personal && !catHits.isEmpty { score += 0.45 }
+            // Only for a real record (an ID, the person's name, a resume…), not a guess from one word.
+            if j.category == .personal && !catHits.isEmpty && Self.isPersonalRecord(card) { score += 0.45 }
             if p.fileCount > 0 {
                 let shared = sig.strong.compactMap { w -> Double? in
                     guard let n = p.fileTokens[w] else { return nil }

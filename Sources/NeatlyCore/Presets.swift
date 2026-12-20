@@ -44,7 +44,7 @@ public struct Preset: Codable, Sendable, Equatable {
 
     public static let documentKeepers: Set<Category> = [.invoices, .receipts, .taxes, .finance, .travel, .work, .school, .health, .home, .personal]
 
-    static let courseCode = TopicPattern(regex: #"(?i)\b([A-Z]{2,5})[ _-]?(\d{2,4}[A-Z]?)\b"#, category: nil)
+    static let courseCode = TopicPattern(regex: #"(?i)\b([A-Z]{2,5})[ _-]?(\d{2,4}[A-Z]?)\b"#, category: nil)   // months, FY, COVID… are skipped in topic(for:)
 
     public static let builtIn: [Preset] = [
         Preset(name: "default", summary: "Screenshots by month, installers and duplicates parked, money by year when it grows, mirror your folders.",
@@ -90,7 +90,9 @@ public struct Preset: Codable, Sendable, Equatable {
             guard Rule.safePattern(p.regex) == nil, let re = try? NSRegularExpression(pattern: p.regex),
                   let m = re.firstMatch(in: hay, range: NSRange(hay.startIndex..., in: hay)) else { continue }
             let parts = (1..<m.numberOfRanges).compactMap { Range(m.range(at: $0), in: hay).map { String(hay[$0]) } }
-            if !parts.isEmpty { return parts.joined(separator: " ").uppercased() }
+            guard !parts.isEmpty else { continue }
+            if p.regex == Self.courseCode.regex, Vocabulary.notCourseWords.contains(parts[0].uppercased()) { continue }   // "Dec 2026"
+            return parts.joined(separator: " ").uppercased()
         }
         return nil
     }
