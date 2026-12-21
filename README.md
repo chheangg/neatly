@@ -3,9 +3,9 @@
 <h1 align="center">Neatly</h1>
 
 <p align="center"><b>The free, open-source file organizer any AI agent can drive.</b><br>
-It sorts your Mac by itself, and every rule is yours to change: from the app, in plain words, from the CLI, or from Claude, Cursor or any MCP agent. On-device. Never deletes. Undo anything.</p>
+It sorts your Mac by itself with <b>Apple Intelligence</b>, right on your Mac, and every rule is yours to change: from the app, in plain words, from the CLI, or from Claude, Cursor or any MCP agent. On-device. Never deletes. Undo anything.</p>
 
-<p align="center"><a href="../../releases/latest"><b>Download for Mac</b></a> · free · open source (MIT) · macOS 26 · Apple silicon</p>
+<p align="center"><a href="../../releases/latest"><b>Download for Mac</b></a> · free · open source (MIT) · uses Apple Intelligence · macOS 26 · Apple silicon</p>
 
 <p align="center"><img src="design/illustration.svg" width="900" alt="A messy Downloads folder on the left; on the right the same files renamed and filed into Taxes, Receipts, Personal and School folders"></p>
 
@@ -13,6 +13,7 @@ It sorts your Mac by itself, and every rule is yours to change: from the app, in
 
 ## What it does
 
+- **Uses Apple Intelligence.** Neatly reads, names and files each document with Apple's on-device model (the Foundation Models framework built into macOS 26). No API key, no cloud, no cost, nothing leaves your Mac. Without Apple Intelligence it still works, with simpler rules.
 - **Plug and play with any agent.** Claude, Cursor or any MCP client gets 35 tools: plan, rename, move, undo, add rules, edit presets, change settings. Anything the app can do, your agent can do.
 - **Change the rules, all of them.** Where things go, how names look, how deep folders get, when it acts alone. Use plain words ("Receipts go in Finance"), editable JSON presets, the app or the CLI.
 - **Smart by default.** Out of the box it reads each file with Apple's on-device model and files it into the folders you already have. `fw9.pdf` becomes `Taxes/Form W-9.pdf`. No rules needed to start.
@@ -37,7 +38,7 @@ A real run on a student's Mac: 3 rules (school records → `School/Documents`, p
 
 - **Never deletes or overwrites.** It only moves and renames. Every action, by you, Neatly or an agent, is logged and has Undo.
 - **Acts alone only when sure.** Everything else waits in Suggestions. Undo once and it asks first next time.
-- **Private.** Runs on Apple's on-device model. No account, no server, nothing leaves your Mac.
+- **Private.** Runs on Apple Intelligence, on-device. No account, no server, nothing leaves your Mac.
 - **Hands off.** Never touches code projects, hidden files, iCloud placeholders or anything tagged `neatly-ignore`.
 
 ## Install
