@@ -17,6 +17,7 @@ NEATLY_HOME=/tmp/x .build/debug/neatly status   # isolated state; never test on 
 scripts/eval.sh [--save]         # placement self-test on this Mac's real folders vs saved baseline; run after placement changes
 scripts/release.sh               # dist/Neatly-<v>.dmg: Developer ID + notarized if available (NOTARY_PROFILE), else ad hoc. FRIENDS.md is the tester guide
 scripts/app.sh [release|run]     # Xcode app (xcodegen project.yml → build/Build/Products/*/Neatly.app)
+scripts/capture/shot.sh          # README screenshots from a sample home (design/app, light + dark); redo after UI changes
 neatly install | uninstall       # LaunchAgent app.neatly.watch runs `neatly watch` at login
 scripts/watcher.sh               # build + sign + (re)install the login watcher. Use this, not bare `neatly install`
 scripts/sign.sh <path> [id]      # stable signature (Developer ID > Apple Development > ad hoc) so macOS keeps folder permissions across rebuilds

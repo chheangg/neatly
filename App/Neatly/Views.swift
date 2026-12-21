@@ -67,7 +67,7 @@ struct ContentView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             // Tell Neatly has its own strip, so it never sits on top of a row's Undo.
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                HStack { Spacer(); TellButton(open: $telling) }
+                HStack { Spacer(); TellButton(open: $telling).opacity(telling ? 0 : 1) }
                     .padding(.horizontal, 18).padding(.vertical, 10)
                     .background(.bar)
             }

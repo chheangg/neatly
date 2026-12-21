@@ -11,10 +11,12 @@ It sorts your Mac by itself with <b>Apple Intelligence</b>, right on your Mac, a
 
 <p align="center"><a href="design/neatly-launch.mp4">Watch the demo (86 s)</a></p>
 
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="design/app/activity-dark.png"><img src="design/app/activity.png" width="800" alt="Neatly’s Activity page: document (12).pdf became Residential Lease Agreement.pdf, fw9.pdf became Form W-9.pdf; each line says whether Claude, Neatly or you did it, with Undo"></picture></p>
+
 ## What it does
 
 - **Uses Apple Intelligence.** Neatly reads, names and files each document with Apple's on-device model (the Foundation Models framework built into macOS 26). No API key, no cloud, no cost, nothing leaves your Mac. Without Apple Intelligence it still works, with simpler rules.
-- **Plug and play with any agent.** Claude, Cursor or any MCP client gets 35 tools: plan, rename, move, undo, add rules, edit presets, change settings. Anything the app can do, your agent can do.
+- **Plug and play with any agent.** Claude, Cursor or any MCP client gets 36 tools: plan, rename, move, undo, add rules, edit presets, change settings. Anything the app can do, your agent can do.
 - **Change the rules, all of them.** Where things go, how names look, how deep folders get, when it acts alone. Use plain words ("Receipts go in Finance"), editable JSON presets, the app or the CLI.
 - **Smart by default.** Out of the box it reads each file with Apple's on-device model and files it into the folders you already have. `fw9.pdf` becomes `Taxes/Form W-9.pdf`. No rules needed to start.
 - **Folders only when they're real.** The third chemistry handout makes `Chemistry/`. One file never does.
@@ -33,6 +35,8 @@ The `tune` tool hands the agent a playbook. It looks through your folders, measu
 <p align="center"><img src="design/carousel/2-tune.png" width="800" alt="Claude fine-tuning Neatly: reads the playbook, learns your folders, measures, adds words and rules, saves your preset, tidies with your yes, measures again"></p>
 
 A real run on a student's Mac: 3 rules (school records → `School/Documents`, purchase orders → the business's PO folder…), new course words, 38 files tidied, nothing deleted.
+
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="design/app/rules-dark.png"><img src="design/app/rules.png" width="800" alt="Neatly’s Rules page: your rules on top, each showing whether you or Claude wrote it"></picture></p>
 
 ## Why you can trust it
 
