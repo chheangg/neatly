@@ -360,6 +360,36 @@ enum Tools {
 
             Tool(name: "settings", summary: "Read settings.", params: [], mutates: false) { _, _ in AnyEncodable(e.settings) },
 
+            Tool(name: "when_full", summary: "The person's 'when a folder fills up' rules: once a folder has more than `over` new loose files (any, a kind, or extensions), Neatly sorts them all at once. None by default. No arguments lists them; folder+over adds one; remove=id deletes; id+enabled turns one on or off.",
+                 params: [
+                    ToolParam("folder", "string", "A watched folder, e.g. ~/Downloads"),
+                    ToolParam("over", "integer", "Sort once there are more than this many new files (1 or more)"),
+                    ToolParam("kind", "string", "Only this kind of file (default: any)", options: ["document", "image", "video", "audio", "archive", "installer", "code", "spreadsheet", "presentation", "other"]),
+                    ToolParam("extensions", "array", "Only these extensions, e.g. [pdf]", items: "string"),
+                    ToolParam("id", "string", "A rule's id, with enabled"),
+                    ToolParam("enabled", "boolean", "Turn the rule with this id on or off"),
+                    ToolParam("remove", "string", "Id of a rule to delete"),
+                 ], mutates: true) { a, _ in
+                var s = e.settings
+                if let id = a["remove"]?.string {
+                    guard s.whenFull.contains(where: { $0.id == id }) else { throw NeatlyError.badArgument("no when_full rule \(id)") }
+                    s.whenFull.removeAll { $0.id == id }
+                } else if let id = a["id"]?.string, let on = a["enabled"]?.bool {
+                    guard let i = s.whenFull.firstIndex(where: { $0.id == id }) else { throw NeatlyError.badArgument("no when_full rule \(id)") }
+                    s.whenFull[i].enabled = on
+                } else if let f = a["folder"]?.string {
+                    guard let n = a["over"]?.double, n >= 1 else { throw NeatlyError.badArgument("over: 1 or more") }
+                    let folder = canonical(expand(f))
+                    guard s.watchRoots.map(canonical).contains(folder) else { throw NeatlyError.badArgument("\(f) isn't a watched folder (watching \(s.watchRoots.map(tilde).joined(separator: ", ")))") }
+                    let exts = a["extensions"]?.strings.map { $0.map { $0.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: ". ")) }.filter { !$0.isEmpty } }
+                    s.whenFull.append(WhenFull(folder: folder, over: Int(n), kind: a["kind"]?.string.flatMap(FileKind.init(rawValue:)), extensions: exts?.isEmpty == true ? nil : exts))
+                } else if a["over"] != nil || a["kind"] != nil || a["extensions"] != nil || a["enabled"] != nil || a["id"] != nil {
+                    throw NeatlyError.badArgument("adding needs folder and over; enabled needs id")
+                }
+                if s != e.settings { try e.settingsStore.save(s) }
+                return AnyEncodable(s.whenFull.map { WhenFullOut(id: $0.id, rule: $0.sentence, folder: tilde($0.folder), over: $0.over, enabled: $0.enabled) })
+            },
+
             Tool(name: "set", summary: "Change settings: trust (careful|balanced|bold), style (auto|flat|nested), max_depth, group_threshold, grace_seconds, brain (auto|heuristic), paused, look_hours.",
                  params: [
                     ToolParam("trust", "string", "How bold", options: TrustLevel.allCases.map(\.rawValue)),
@@ -399,6 +429,8 @@ enum Tools {
 }
 
 // MARK: - Output shapes (compact on purpose)
+
+struct WhenFullOut: Encodable { var id, rule, folder: String; var over: Int; var enabled: Bool }
 
 struct StatusOut: Encodable {
     var model, brain: String; var paused: Bool; var watching: [String]; var style, trust, preset: String

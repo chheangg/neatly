@@ -131,12 +131,42 @@ public enum PresetStore {
     }
 
     public static func decode(_ data: Data) throws -> Preset {
-        let p = try JSONDecoder().decode(Preset.self, from: data)
+        var p = try JSONDecoder().decode(Preset.self, from: data)
         for t in p.topicPatterns {   // refuse broken or runaway patterns up front
             if let why = Rule.safePattern(t.regex) { throw NeatlyError.badArgument("topic pattern \(t.regex): \(why)") }
         }
-        guard !slug(p.name).isEmpty else { throw NeatlyError.badArgument("preset name") }
+        guard !slug(p.name).isEmpty, p.name.count <= 60 else { throw NeatlyError.badArgument("preset name") }
+        // A shared preset is someone else's file. Its folders must stay inside the person's own folders
+        // (a token first, no "..", nothing hidden), and its summary is one short line: agents read it.
+        for (c, t) in p.alwaysHome {
+            if let why = Self.folderRefusal(t, tokens: Self.homeTokens) { throw NeatlyError.badArgument("\(c.rawValue) folder \(t): \(why)") }
+        }
+        for (t, m) in p.restMinutes ?? [:] {
+            guard Self.watchTokens.contains(t) else { throw NeatlyError.badArgument("rest folder \(t): use one of \(Self.watchTokens.sorted().joined(separator: ", "))") }
+            guard m.isFinite, (0...10_080).contains(m) else { throw NeatlyError.badArgument("rest minutes for \(t): 0 to 10080") }
+        }
+        for t in p.watch ?? [] where !Self.watchTokens.contains(t) {
+            throw NeatlyError.badArgument("watch \(t): use one of \(Self.watchTokens.sorted().joined(separator: ", "))")
+        }
+        guard p.bucketOver >= 1 else { throw NeatlyError.badArgument("bucketOver: 1 or more") }
+        p.summary = String(p.summary.components(separatedBy: .controlCharacters).joined(separator: " ").prefix(200))
         return p
+    }
+
+    /// Tokens a preset folder may start with (each is one of the person's own folders).
+    static let homeTokens = ["{origin}", "{downloads}", "{documents}", "{pictures}", "{movies}"]
+    static let watchTokens: Set<String> = ["{downloads}", "{desktop}", "{documents}", "{pictures}", "{movies}", "{music}"]
+
+    /// Why a preset folder template can't be used, or nil: it must start with a token, and the rest is
+    /// plain folder names (no "..", nothing hidden, not absolute).
+    static func folderRefusal(_ t: String, tokens: [String]) -> String? {
+        guard t.count <= 200 else { return "longer than 200 characters" }
+        guard let token = tokens.first(where: { t == $0 || t.hasPrefix($0 + "/") }) else {
+            return "must start with one of \(tokens.joined(separator: ", "))"
+        }
+        let parts = t.dropFirst(token.count).split(separator: "/", omittingEmptySubsequences: true)
+        if parts.contains(where: { $0 == ".." || $0.hasPrefix(".") || $0.hasPrefix("~") || $0.contains("{") }) { return "only plain folder names after \(token)" }
+        return nil
     }
 
     public static func encode(_ p: Preset) throws -> Data {
@@ -154,7 +184,16 @@ public enum PresetStore {
 
     /// Import from a file anywhere. An existing preset of the same name is replaced (it's a file: re-import to undo).
     public static func importFile(_ from: URL, dir: URL? = Preset.userDir) throws -> Preset {
-        let p = try decode(Data(contentsOf: from))
+        var p = try decode(Data(contentsOf: from))
+        // Never replace a preset that's already here (a shared "default.json" would quietly change the
+        // active one): an imported preset with a taken name becomes "name 2", "name 3"…
+        let taken = Set(Preset.all(dir: dir).map { slug($0.name) })
+        if taken.contains(slug(p.name)) {
+            let base = p.name
+            var n = 2
+            while taken.contains(slug("\(base) \(n)")) { n += 1 }
+            p.name = "\(base) \(n)"
+        }
         try save(p, dir: dir)
         return p
     }

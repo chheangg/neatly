@@ -68,6 +68,8 @@ public struct Settings: Codable, Sendable, Equatable {
     public var watchSince: Date?
     /// Built-in defaults bundle: default | student | professional | minimal (see Presets.swift).
     public var preset: String
+    /// The person's "when a folder fills up" rules (none by default). See `WhenFull`.
+    public var whenFull: [WhenFull] = []
 
     public static func defaults(home: URL = FileManager.default.homeDirectoryForCurrentUser) -> Settings {
         func p(_ s: String) -> String { home.appendingPathComponent(s).path }
@@ -82,6 +84,39 @@ public struct Settings: Codable, Sendable, Equatable {
     /// Directories Neatly may move files into or out of. Nothing outside these is ever touched.
     public var allowedRoots: [String] {
         Array(Set(watchRoots + [documentsDir, downloadsDir, desktopDir, picturesDir, moviesDir, musicDir]))
+    }
+}
+
+/// "When Downloads has more than 20 new files, sort them": the person's own trigger, off until they add one.
+/// New files = loose files added to the folder since Neatly started watching. When more than `over` of them
+/// match (any file, a kind, or extensions), the watcher sorts them all at once: every planned move and
+/// rename is done, sure or not, because the person asked for it (each is journaled and undoable; items
+/// they unchecked before are skipped, and it never earns trust). It fires again only when new files arrive.
+public struct WhenFull: Codable, Sendable, Equatable, Identifiable {
+    public var id: String
+    public var folder: String
+    public var over: Int
+    public var kind: FileKind?
+    public var extensions: [String]?
+    public var enabled: Bool
+    public init(id: String = String(UUID().uuidString.prefix(8)).lowercased(), folder: String, over: Int, kind: FileKind? = nil, extensions: [String]? = nil, enabled: Bool = true) {
+        self.id = id; self.folder = folder; self.over = over; self.kind = kind; self.extensions = extensions; self.enabled = enabled
+    }
+
+    public func matches(_ url: URL) -> Bool {
+        let ext = url.pathExtension.lowercased()
+        if let exts = extensions?.map({ $0.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: ".")) }), !exts.isEmpty, !exts.contains(ext) { return false }
+        if let k = kind, FileInspector.kind(forExtension: ext) != k { return false }
+        return true
+    }
+
+    /// "Downloads · more than 20 PDFs" in plain words.
+    public var sentence: String {
+        let names: [FileKind: String] = [.audio: "audio files", .code: "code files", .other: "other files"]
+        var what = "files"
+        if let k = kind { what = names[k] ?? k.rawValue + "s" }
+        if let e = extensions, !e.isEmpty { what = e.map { "." + $0 }.joined(separator: "/") + " files" }
+        return "When \(URL(fileURLWithPath: folder).lastPathComponent) has more than \(over) new \(what), sort them"
     }
 }
 

@@ -143,6 +143,15 @@ it passed over. Writes `look.json`; the app turns a look that did something into
 Battery: with `lookOnlyCharging` (default on; Settings "Only while charging") a due look waits until the Mac
 is plugged in (`Power.onCharger`); while a look runs, `Power.stayAwake` holds an idle-sleep assertion so it
 isn't cut off, released when it ends. Nothing runs while the Mac sleeps, and Neatly never wakes it.
+When full (`settings.whenFull`, none by default; app Rules → "When a folder fills up"; `when_full` tool): the
+person's trigger "when Downloads has more than N new files (any, a kind, or extensions), sort them". Once more
+than N new (added since `watchSince`, unchanged for a minute) matching files sit loose in that watched folder,
+`Watcher.whenFullStep` plans just those files and applies every item, sure or not, because the person asked
+(actor `when-full`: journaled, undoable, skips what they unchecked, never earns trust). It fires again only
+when a new file arrives.
+Shared presets are someone else's file (`PresetStore.decode`): folders must start with a token and contain
+only plain names (no "..", hidden or absolute), rest times 0–10080 min, watch/rest keys are tokens, the summary
+is cut to one 200-character line (agents read it), and import never replaces a preset you have ("name 2").
 Files that were already there before `watchSince` are only ever proposed by look and steady mode
 (`Watcher.holdingOldFiles`); new arrivals are done when sure.
 

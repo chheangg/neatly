@@ -541,6 +541,7 @@ struct RulesView: View {
             } header: {
                 Text("Your rules")
             }
+            WhenFullSection()
             // What Neatly learned on its own: your words, your moves, what it does alone, what you skipped.
             MemoryView()
             SwiftUI.Section {
@@ -552,6 +553,58 @@ struct RulesView: View {
         }
         .formStyle(.grouped)
         .onAppear { store.loadEval() }
+    }
+}
+
+/// "When Downloads has more than 20 new files, sort them": the person's own triggers. None by default.
+/// Each row edits in place: folder, number, which files, on/off.
+struct WhenFullSection: View {
+    @Environment(Store.self) var store
+    static let kinds: [(String, FileKind?)] = [("files", nil), ("documents", .document), ("images", .image), ("videos", .video),
+        ("audio files", .audio), ("archives", .archive), ("installers", .installer), ("spreadsheets", .spreadsheet), ("presentations", .presentation), ("code files", .code)]
+
+    var body: some View {
+        SwiftUI.Section {
+            ForEach(store.settings.whenFull) { r in row(r) }
+            Button {
+                let folder = store.settings.watchRoots.first ?? store.settings.downloadsDir
+                store.update { $0.whenFull.append(WhenFull(folder: folder, over: 20)) }
+            } label: { Label("Add", systemImage: "plus") }
+            .buttonStyle(.borderless)
+            .disabled(store.settings.watchRoots.isEmpty)
+        } header: {
+            Text("When a folder fills up")
+        } footer: {
+            Text("Once a watched folder has more new files than this, Neatly sorts them all at once, even ones it would only suggest. Everything can be undone in Activity.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+    }
+
+    func edit(_ id: String, _ change: @escaping (inout WhenFull) -> Void) {
+        store.update { s in if let i = s.whenFull.firstIndex(where: { $0.id == id }) { change(&s.whenFull[i]) } }
+    }
+
+    func row(_ r: WhenFull) -> some View {
+        HStack(spacing: 8) {
+            Toggle("", isOn: Binding(get: { r.enabled }, set: { v in edit(r.id) { $0.enabled = v } })).labelsHidden().toggleStyle(.switch).controlSize(.mini)
+            Text("When")
+            Picker("", selection: Binding(get: { r.folder }, set: { v in edit(r.id) { $0.folder = v } })) {
+                ForEach(store.settings.watchRoots, id: \.self) { Text(URL(fileURLWithPath: $0).lastPathComponent).tag($0) }
+                if !store.settings.watchRoots.contains(r.folder) { Text(URL(fileURLWithPath: r.folder).lastPathComponent).tag(r.folder) }
+            }.labelsHidden().fixedSize()
+            Text("has more than")
+            TextField("", value: Binding(get: { r.over }, set: { v in edit(r.id) { $0.over = max(1, min(10_000, v)) } }), format: .number)
+                .frame(width: 44).multilineTextAlignment(.trailing).textFieldStyle(.roundedBorder)
+            Text("new")
+            Picker("", selection: Binding(get: { r.kind }, set: { v in edit(r.id) { $0.kind = v; $0.extensions = nil } })) {
+                ForEach(Self.kinds, id: \.0) { Text($0.0).tag($0.1) }
+            }.labelsHidden().fixedSize()
+            if let e = r.extensions, !e.isEmpty { Text(e.map { "." + $0 }.joined(separator: " ")).foregroundStyle(.secondary) }
+            Spacer()
+            Button { store.update { $0.whenFull.removeAll { $0.id == r.id } } } label: { Image(systemName: "minus.circle") }
+                .buttonStyle(.borderless).help("Remove")
+        }
+        .opacity(r.enabled ? 1 : 0.5)
     }
 }
 

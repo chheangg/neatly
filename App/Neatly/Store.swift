@@ -370,7 +370,7 @@ final class Store {
     nonisolated static func who(_ actor: String) -> String {
         let a = actor.lowercased()
         if a == "cli" || a == "you" || a == "app" { return "you" }
-        if a == "watch" { return "watch" }
+        if a == "watch" || a == "when-full" { return "watch" }
         return ["claude", "cursor", "copilot", "codex", "chatgpt", "zed", "windsurf"].first { a.contains($0) } ?? actor
     }
     /// How a someone reads on screen.

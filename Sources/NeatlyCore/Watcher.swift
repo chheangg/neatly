@@ -113,6 +113,7 @@ public final class Watcher: @unchecked Sendable {
     public func upkeep() async {
         Vocabulary.load(from: engine.paths.home.appendingPathComponent("vocabulary.json"))
         ticks += 1
+        if await whenFullStep() != nil { return }
         let corrections = Corrections(journal: engine.journal)
         if ticks % 20 == 1 {
             for c in corrections.check() { log("you moved \(tilde(c.neatlyPath)) → \(tilde(c.userPath)); noted") }
@@ -197,6 +198,45 @@ public final class Watcher: @unchecked Sendable {
         var d = done; d.insert(file.path)
         decided = d.intersection(Set(listing().map(\.path)))
         return file.path
+    }
+
+    /// Files each when-full rule last sorted: it fires again only when a file not in this set arrives.
+    var whenFullFired: [String: Set<String>] = [:]
+
+    /// The person's "when a folder fills up" rules: once more than `over` new matching files sit loose in
+    /// the folder, sort them all (see `WhenFull`). Runs even on battery; it's the person's own rule.
+    @discardableResult
+    public func whenFullStep(now: Date = Date()) async -> ApplyResult? {
+        let s = engine.settings
+        guard !s.paused else { return nil }
+        let since = s.watchSince ?? .distantFuture
+        let policy = SafetyPolicy(allowedRoots: s.allowedRoots)
+        let fm = FileManager.default
+        for rule in s.whenFull where rule.enabled && rule.over >= 0 {
+            let folder = URL(fileURLWithPath: expand(rule.folder))
+            let files = ((try? fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])) ?? []).filter { u in
+                var d: ObjCBool = false
+                guard fm.fileExists(atPath: u.path, isDirectory: &d), !d.boolValue || SafetyPolicy.bundleExtensions.contains(u.pathExtension.lowercased()) else { return false }
+                // Unchanged for a minute, so a download still being written isn't taken mid-way.
+                let m = (try? u.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? now
+                return rule.matches(u) && Self.added(u) >= since && now.timeIntervalSince(m) >= 60 && policy.refusal(for: u) == nil
+            }
+            let paths = Set(files.map(\.path))
+            guard paths.count > rule.over, !paths.isSubset(of: whenFullFired[rule.id] ?? []) else { continue }
+            whenFullFired[rule.id] = paths
+            let batch = files.sorted { Self.added($0) < Self.added($1) }.prefix(200).map(\.path)
+            var plan = await engine.planner().plan(batch).withoutDismissed(engine.journal)
+            let mine = Set(batch.map(canonical))   // only these files: never older neighbours clustering found
+            plan.items = plan.items.filter { mine.contains(canonical($0.source)) }
+            try? engine.plans.save(plan)
+            let result = engine.executor().apply(plan, actor: "when-full")
+            log("\(rule.sentence): \(paths.count) files, sorted \(result.done.count)")
+            engine.plans.removePending(sources: Set(plan.items.filter { i in result.done.contains { $0.item == i.id } }.map(\.source)))
+            decided = decided.union(batch).union(result.done.map(\.to)).intersection(Set(listing().map(\.path)))
+            baseline.formUnion(batch)
+            return result
+        }
+        return nil
     }
 
     /// Judge a few loose files that have no judgment yet, newest first. Skipped in Low Power Mode.
