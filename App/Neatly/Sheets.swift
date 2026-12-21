@@ -1,23 +1,34 @@
 import SwiftUI
 import NeatlyCore
 
-/// Preview of a tidy: counts, the list, then one button. Nothing moves until "Tidy Now".
+/// Preview of a tidy: counts, the list, then one button. Nothing moves until "Tidy".
 struct PlanSheet: View {
     @Environment(Store.self) var store
     @Environment(\.dismiss) var dismiss
     let plan: Plan
     var body: some View {
-        PlanList(plan: plan, approve: "Tidy Now", onCancel: { store.plan = nil; dismiss() })
+        PlanList(whole: plan, approve: "Tidy", onCancel: { store.plan = nil; dismiss() })
             .frame(width: 560, height: 520)
     }
 }
 
 struct PlanList: View {
     @Environment(Store.self) var store
-    let plan: Plan
+    let whole: Plan
     let approve: String
     let onCancel: (() -> Void)?
+    /// The search box, on the Suggestions page. Approving while searching only touches what's listed:
+    /// the hidden ones are neither moved nor counted as turned down.
+    var filter = ""
     @State var excluded: Set<String> = []
+
+    var plan: Plan {
+        guard !filter.isEmpty else { return whole }
+        var p = whole
+        p.items = p.items.filter { $0.source.localizedCaseInsensitiveContains(filter) || $0.destination.localizedCaseInsensitiveContains(filter) }
+        return p
+    }
+    var kept: Set<String> { Set(plan.items.map(\.id)).subtracting(excluded) }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -32,7 +43,8 @@ struct PlanList: View {
             .padding(.vertical, 20)
             Divider()
             if plan.items.isEmpty {
-                ContentUnavailableView("Already neat", systemImage: "checkmark.circle")
+                if filter.isEmpty { ContentUnavailableView("Already neat", systemImage: "checkmark.circle") }
+                else { ContentUnavailableView.search(text: filter) }
             } else {
                 // Grouped by what will happen: "Move to Documents › Finance" with its files under it,
                 // each saying what changes (rename to…, from where) and why.
@@ -49,11 +61,11 @@ struct PlanList: View {
                 if let onCancel { Button("Cancel", action: onCancel).keyboardShortcut(.cancelAction) }
                 else { Text("Unchecked ones won't be suggested again.").font(.caption).foregroundStyle(.secondary) }
                 Spacer()
-                Button(approve) { store.apply(plan, only: Set(plan.items.map(\.id)).subtracting(excluded)); excluded = [] }
+                Button(approve) { store.apply(plan, only: kept); excluded = [] }
                     // Moves from a sentence are applied by a click, never by a stray Return.
                     .keyboardShortcut(plan.brain == "rule" ? nil : .defaultAction)
                     .buttonStyle(.glassProminent)
-                    .disabled(plan.items.count == excluded.count)
+                    .disabled(kept.isEmpty)
             }
             .padding(16)
         }
@@ -272,8 +284,6 @@ struct Onboarding: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(.background)
         .animation(.smooth(duration: 0.3), value: page)
-        // The recommended choice starts picked (shown on the trust step, one click to change).
-        .onAppear { if store.settings.trust == .balanced { store.update { $0.trust = .bold } } }
     }
 
     // MARK: Steps
@@ -326,8 +336,8 @@ struct Onboarding: View {
         VStack(spacing: 32) {
             title("Should Neatly just do it?", "Only when it's sure. When it isn't, it always asks.")
             VStack(spacing: 10) {
-                choice(.bold, "Just do it", recommended: true, "Files land in the right place by themselves. You see every change in Activity, and can undo it.")
-                choice(.careful, "Ask me first", recommended: false, "Neatly suggests. Nothing moves until you approve.")
+                choice(.balanced, "Just do it", recommended: true, "Files land in the right place by themselves. New kinds of folders are suggested first. You can undo anything.")
+                choice(.ask, "Ask me first", recommended: false, "Neatly suggests. Nothing moves until you approve.")
             }
         }
     }
@@ -336,7 +346,7 @@ struct Onboarding: View {
         let n = loose
         return VStack(spacing: 24) {
             Image(systemName: n > 0 ? "tray.full.fill" : "checkmark.circle.fill").font(.system(size: 56, weight: .light)).foregroundStyle(Color.accentColor)
-            title(n > 0 ? "Sort the \(n) items already here?" : "You're all set",
+            title(n > 0 ? "Tidy the \(n) items already here?" : "You're all set",
                   n > 0 ? "You'll see every move and new name first. Nothing changes until you click Tidy." : "Neatly will sort new files as they arrive.")
             let blocked = store.settings.watchRoots.filter(Store.cantRead)
             if !blocked.isEmpty {
@@ -356,7 +366,7 @@ struct Onboarding: View {
             Button {
                 if page < 3 { page += 1 } else { finish(sort: loose > 0) }
             } label: {
-                Text(page == 0 ? "Get Started" : page < 3 ? "Continue" : loose > 0 ? "Sort Them Now" : "Done")
+                Text(page == 0 ? "Get Started" : page < 3 ? "Continue" : loose > 0 ? "Tidy" : "Done")
                     .font(.headline).frame(width: 260, height: 26)
             }
             .buttonStyle(.borderedProminent).controlSize(.extraLarge).tint(.accentColor)
@@ -402,7 +412,7 @@ struct Onboarding: View {
     }
 
     func choice(_ level: TrustLevel, _ t: String, recommended: Bool, _ detail: String) -> some View {
-        let on = level == .bold ? store.settings.trust == .bold : store.settings.trust != .bold
+        let on = (level == .ask) == (store.settings.trust == .ask)
         return card(on) { store.update { $0.trust = level } } content: {
             VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 8) {

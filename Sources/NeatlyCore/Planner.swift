@@ -223,11 +223,14 @@ public struct Planner: Sendable {
             }
         }
 
+        // Loose neighbours that already have a home don't join a group: a receipt with a Receipts folder is not "6 related files".
+        let housed = Set(judged.filter { siblings.contains($0.0.path) && map.best($0.0, $0.1) != nil }.map(\.0.path))
+
         // 3. Clusters among the homeless: only a real group earns a new folder (never when flat).
         var clusters: [String: [Int]] = [:]
         if style != .flat && into == nil {
             // Only judgments Neatly is fairly sure of form groups: a guess shouldn't drag a file into a folder.
-            for (i, (card, j)) in judged.enumerated() where homes[card.path] == nil && j.confidence >= 0.5
+            for (i, (card, j)) in judged.enumerated() where homes[card.path] == nil && !housed.contains(card.path) && j.confidence >= 0.5
                 && !(card.textSnippet == nil && card.labels.isEmpty && SafetyPolicy.isCloudOnly(URL(fileURLWithPath: card.path))) {
                 if let key = clusterKey(card, j) { clusters[key, default: []].append(i) }
             }
@@ -251,7 +254,7 @@ public struct Planner: Sendable {
                 for i in go { moved["subject:" + Self.subject(judged[i])!, default: []].append(i) }
                 clusters[key] = members.filter { !go.contains($0) }
             }
-            for (i, (card, j)) in judged.enumerated() where homes[card.path] == nil && !keyed.contains(i)
+            for (i, (card, j)) in judged.enumerated() where homes[card.path] == nil && !housed.contains(card.path) && !keyed.contains(i)
                 && j.category == .school && j.confidence >= 0.5 {
                 if let sub = Self.subject((card, j)) { moved["subject:" + sub, default: []].append(i) }
             }
@@ -309,7 +312,12 @@ public struct Planner: Sendable {
                 let dir = URL(fileURLWithPath: card.path).deletingLastPathComponent().path
                 let docs = canonical(settings.documentsDir)
                 guard dir != docs, !dir.hasPrefix(docs + "/"), !Self.keepsHere(j.category, in: dir) else { continue }
-                homes[card.path] = PlacementMatch(folder: docs, score: 0.7, why: ["\(j.category.rawValue.lowercased()) belong in Documents"], fallback: true)
+                // Not sure of the exact home, but a folder with this kind's name is a better guess than loose in Documents.
+                if style != .flat, let named = kindFolder(j.category, in: docs, map: map) {
+                    homes[card.path] = PlacementMatch(folder: named, score: 0.7, why: ["looks like \(URL(fileURLWithPath: named).lastPathComponent)"], fallback: true)
+                } else {
+                    homes[card.path] = PlacementMatch(folder: docs, score: 0.7, why: ["\(j.category.rawValue.lowercased()) files belong in Documents"], fallback: true)
+                }
             }
         }
 
@@ -508,6 +516,21 @@ public struct Planner: Sendable {
         return nil
     }
 
+    /// The person's top-level folder named after a kind: "Travel" or "Trips" for travel, "Invoices" (else "Finance") for an invoice.
+    /// Only folders the map knows, so left-alone folders and projects never count.
+    func kindFolder(_ c: Category, in docs: String, map: FolderMap) -> String? {
+        let known = map.profiles.filter { $0.depth == 1 && $0.path.hasPrefix(docs + "/") }.map(\.path).sorted()
+        func hit(_ c: Category) -> String? {
+            let want = Tokens.canonicalTopic(c.rawValue)
+            if let p = known.first(where: { Tokens.canonicalTopic(($0 as NSString).lastPathComponent) == want }) { return p }
+            // "Clients" or "Projects" is not where any work file goes; "Resumes" is not where any record goes.
+            guard ![.work, .personal].contains(c) else { return nil }
+            let names = Vocabulary.parentFolders[c] ?? []
+            return known.first { names.contains(($0 as NSString).lastPathComponent.lowercased()) }
+        }
+        return hit(c) ?? ([.invoices, .receipts, .taxes].contains(c) ? hit(.finance) : nil)
+    }
+
     func clusterKey(_ card: FileCard, _ j: Judgment) -> String? {
         if j.category == .personal { return "category:Personal" }   // personal records belong together, whatever the topic
         if let t = j.topic, !t.isEmpty { return "topic:" + Tokens.canonicalTopic(t) }
@@ -562,6 +585,7 @@ public struct Trust: Sendable {
 
     public func allows(category: Category, renames: Bool, moves: Bool, newFolder: Bool,
                        confidence: Double, level: TrustLevel, ruled: Bool) -> Bool {
+        if level == .ask { return false }   // "Ask me first" means every time, rules included
         if ruled { return true }
         var needed = 0.0
         if renames { needed = max(needed, threshold(category: category, action: "rename", level: level)) }

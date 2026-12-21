@@ -14,8 +14,7 @@ struct NeatlyApp: App {
         .windowToolbarStyle(.unified)
         .commands {
             CommandGroup(after: .newItem) {
-                Button("Tidy Now…") { store.tidy() }.keyboardShortcut("t", modifiers: [.command, .shift])
-                Button("Look at Everything…") { store.makePlan() }
+                Button("Tidy…") { store.makePlan() }.keyboardShortcut("t", modifiers: [.command, .shift]).disabled(store.planning)
             }
         }
 
@@ -36,7 +35,7 @@ struct SettingsView: View {
         Form {
             Toggle("Watch in the background", isOn: Binding(get: { store.serviceRunning }, set: { store.setStartAtLogin($0) }))
             Toggle("Tidy older files, one at a time", isOn: Binding(get: { store.settings.steady }, set: { v in store.update { $0.steady = v } }))
-            Picker("Take a full look every", selection: Binding(get: { store.settings.lookHours }, set: { v in store.update { $0.lookHours = v } })) {
+            Picker("Tidy automatically every", selection: Binding(get: { store.settings.lookHours }, set: { v in store.update { $0.lookHours = v } })) {
                 Text("Hour").tag(1.0)
                 Text("3 hours").tag(3.0)
                 Text("6 hours").tag(6.0)
@@ -45,13 +44,13 @@ struct SettingsView: View {
                 Text("Never").tag(0.0)
             }
             Toggle("Only while charging", isOn: Binding(get: { store.settings.lookOnlyCharging }, set: { v in store.update { $0.lookOnlyCharging = v } }))
-                .help("Full looks wait until your Mac is plugged in. New files are still sorted on battery.")
-            LabeledContent("Last look") {
+                .help("Automatic tidying waits until your Mac is plugged in. New files are still sorted on battery.")
+            LabeledContent("Last automatic tidy") {
                 HStack {
                     Text(store.lastLook.map { "\($0.time.formatted(.relative(presentation: .named))) · tidied \($0.tidied), \($0.waiting) waiting" } ?? "Not yet")
                         .foregroundStyle(.secondary)
                     if store.looking { ProgressView().controlSize(.small) }
-                    else { Button("Look Now") { store.lookNow() } }
+                    else { Button("Run Now") { store.lookNow() }.help("Does what Neatly is sure of, and puts the rest in Suggestions") }
                 }
             }
             Picker("Folders", selection: Binding(get: { store.settings.style }, set: { v in store.update { $0.style = v } })) {
@@ -61,11 +60,10 @@ struct SettingsView: View {
             }
             Stepper("Folders go up to \(store.settings.maxDepth) levels deep", value: Binding(get: { store.settings.maxDepth }, set: { v in store.update { $0.maxDepth = v } }), in: 1...6)
             Stepper("New folder after \(store.settings.groupThreshold) related files", value: Binding(get: { store.settings.groupThreshold }, set: { v in store.update { $0.groupThreshold = v } }), in: 2...8)
-            Picker("Acts on its own", selection: Binding(get: { store.settings.trust }, set: { v in store.update { $0.trust = v } })) {
-                Text("When sure").tag(TrustLevel.careful)
-                Text("Usually").tag(TrustLevel.balanced)
-                Text("Often").tag(TrustLevel.bold)
+            Picker("When a file needs a home", selection: Binding(get: { store.settings.trust }, set: { v in store.update { $0.trust = v } })) {
+                ForEach([TrustLevel.ask, .careful, .balanced, .bold], id: \.self) { Text($0.label).tag($0) }
             }
+            .help("Just do it: Neatly acts when it's sure and suggests the rest. Ask me first: nothing moves until you approve.")
             Picker("Wait before tidying", selection: Binding(get: { store.settings.graceSeconds }, set: { v in store.update { $0.graceSeconds = v } })) {
                 Text("1 minute").tag(60.0)
                 Text("5 minutes").tag(300.0)
@@ -97,16 +95,28 @@ struct SettingsView: View {
     }
 }
 
+/// The same words in onboarding and Settings, so the promise and the setting can't drift apart.
+extension TrustLevel {
+    var label: String {
+        switch self {
+        case .ask: "Ask me first"
+        case .careful: "Do it only when very sure"
+        case .balanced: "Just do it when sure"
+        case .bold: "Do it even when less sure"
+        }
+    }
+}
+
 struct MenuBarView: View {
     @Environment(Store.self) var store
     @Environment(\.openWindow) var openWindow
     var body: some View {
         ForEach(store.entries.filter { !$0.undone }.prefix(5)) { e in
-            Button("\(e.name)  →  \(e.folder)") { store.reveal(e.to) }
+            Button(e.renamed ? "\(e.oldName)  →  \(e.name)" : "\(e.name)  →  \(e.folder)") { store.reveal(e.to) }
         }
         if !store.entries.isEmpty { Divider() }
         Button("Open Neatly") { openWindow(id: "main"); NSApp.activate() }
-        Button(store.pendingCount > 0 ? "\(store.pendingCount) Suggestions…" : "Tidy Now…") { openWindow(id: "main"); NSApp.activate(); store.tidy() }
+        Button(store.pendingCount > 0 ? "Review \(store.pendingCount)…" : "Tidy…") { openWindow(id: "main"); NSApp.activate(); store.tidy() }
         Button(store.settings.paused ? "Resume" : "Pause") { store.update { $0.paused.toggle() } }
         Divider()
         Button("Quit") { NSApp.terminate(nil) }.keyboardShortcut("q")

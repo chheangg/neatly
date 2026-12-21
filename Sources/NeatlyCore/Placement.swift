@@ -126,6 +126,8 @@ public final class FolderMap: @unchecked Sendable {
             let kept = Tokens.of(card.stem).filter { !NameQuality.genericWords.contains($0) }
             strong = Set(Tokens.of(j.title ?? "")).union(Tokens.of(j.topic ?? "")).union(kept)
         }
+        // A paper headed "INVOICE" is an invoice as much as one named so: it beats sharing "bill" with the electric bills.
+        if let said = Brain.saysItIs(card), said == j.category { strong.formUnion(Tokens.of(said.rawValue)) }
         var words = strong.union(Tokens.of(j.category.rawValue))
         if let s = card.textSnippet { words.formUnion(Tokens.of(String(s.prefix(300)))) }
         // The person's own name is on their invoices, resumes and forms alike: it says nothing about where a file goes.

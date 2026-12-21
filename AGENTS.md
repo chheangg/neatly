@@ -96,6 +96,13 @@ before anything is made; neatly-ignore on a watched root protects the whole root
 checked against each tool's declared params in `Engine.checked` (unknown names, wrong types, bad numbers
 are errors); user regexes go through `Rule.safePattern`.
 
+From the 2026-12-21 review (ReviewFixTests): "Finance" is the model's catch-all, so what a paper calls itself in its
+first lines wins (`Vocabulary.documentKinds`); a file with no sure home goes to the folder named for its kind before
+loose in Documents (`Planner.kindFolder`, always a suggestion); a file the model sorted but forgot to name is asked
+about once more (`Decider.title`). In the app one verb means one thing: "Tidy" = scan and show the list, "Auto Tidy" =
+the scheduled look, "Review" = pending. Trust words live in `TrustLevel.label`, shared by onboarding and Settings.
+Search works on every page; approving while searching only touches the listed items.
+
 ## How Neatly decides: five signals (read this before adding a rule)
 
 1. **The person said so**: their rules, plan options, and learned homes from their corrections. Always win.
@@ -117,7 +124,7 @@ new default (preset), or one of the five signals above. Then run `scripts/eval.s
 `plan` → for each file: `FileCard` → `Brain.judge` (rule? model? heuristic) → `FolderMap.best`
 (existing home, respecting `style` / `max_depth`) → clusters ≥ `groupThreshold` get a new folder under
 the Mac's natural base (Pictures for photos, Documents for documents…) → `PlanItem.auto` from `Trust`
-(confidence vs earned trust; new kinds of folders are proposed first unless Bold). `apply` executes;
+(confidence vs earned trust; new kinds of folders are proposed first unless Bold; `ask` = never by itself, rules included). `apply` executes;
 `undo` reverses and lowers trust for that kind.
 
 Patterns grow over time: loose files already next to a new file join clustering (cached judgments,
@@ -159,7 +166,7 @@ Steady mode (`settings.steady`, default on; no schedules, the owner turned overn
 tick the watcher takes ONE older loose file that has rested (its folder's rest time since it was added
 and last modified) from the watched folders (newest first), plans it, applies
 what trust allows, and puts the rest in the pending plan (`plans/pending.json`, `pending` tool,
-`apply plan_id=pending`). The app's Tidy opens pending instantly; "Look at Everything" does a full scan.
+`apply plan_id=pending`). The app's "Review N" opens pending; "Tidy" does a full scan and shows the list.
 Documents misfits and folder regrouping are never done in the background.
 
 A round also shapes structure (Misfits.swift, in this order, each skipping files already moving): merge
@@ -170,7 +177,7 @@ I-20/passport → IDs & Visas), and park older versions in "Older versions" (new
 count as versions only for revised kinds like resume/report; "name 2" is a copy only if "name" exists).
 Category-only clusters must agree (`Planner.groupAgrees`). Every action stores `why` (Activity shows it).
 
-Rounds (`reorganize` tool; app "Look at Everything"): one round = file loose top-level Documents files,
+Rounds (`reorganize` tool; app "Tidy"): one round = file loose top-level Documents files,
 take out misfits, tuck subject folders under School/Personal (never companies/projects). All proposed.
 After the person applies a round, the app looks again (round+1, max 5) because the new structure enables
 more; it stops when a round finds nothing. Unchecked items are remembered (`dismissed`, `Plan.skipKey`)

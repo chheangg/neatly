@@ -17,6 +17,7 @@ struct ContentView: View {
     @State var section: Section? = ProcessInfo.processInfo.environment["NEATLY_SECTION"]
         .flatMap { v in Section.allCases.first { $0.rawValue.lowercased() == v.lowercased() } } ?? .activity
     @State var onboarding = false
+    @State var telling = false
 
     var body: some View {
         @Bindable var store = store
@@ -63,11 +64,19 @@ struct ContentView: View {
                 case .rules: RulesView()
                 }
             }
-            .safeAreaPadding(.bottom, 64)   // every page scrolls clear of the Tell Neatly bubble
-            .frame(maxWidth: .infinity, maxHeight: .infinity)   // the bubble sits in the window's corner, not the content's
-            .overlay(alignment: .bottomTrailing) { TellBubble().padding(18) }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            // Tell Neatly has its own strip, so it never sits on top of a row's Undo.
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                HStack { Spacer(); TellButton(open: $telling) }
+                    .padding(.horizontal, 18).padding(.vertical, 10)
+                    .background(.bar)
+            }
+            .overlay(alignment: .bottomTrailing) {
+                if telling { TellPanel(open: $telling).padding(18).transition(.scale(scale: 0.85, anchor: .bottomTrailing).combined(with: .opacity)) }
+            }
         }
-        .searchable(text: $store.filter, placement: .toolbar)
+        .searchable(text: $store.filter, placement: .toolbar, prompt: "Search \((section ?? .activity).rawValue)")
+        .onChange(of: section) { store.filter = "" }   // a search belongs to the page it was typed on
         .toolbar {
             // Neatly works on its own; the one button is for what it wants you to look at.
             ToolbarItem {
@@ -77,11 +86,11 @@ struct ContentView: View {
                         .buttonStyle(.glassProminent)
                         .help("Neatly wasn't sure about these. Approve what you like.")
                 } else {
-                    Button { confirmTidy = true } label: { Label("Tidy Everything Now", systemImage: "wand.and.stars").labelStyle(.titleAndIcon) }
-                        .help("Look over your watched folders and Documents now and suggest what to tidy (nothing moves until you approve)")
+                    Button { confirmTidy = true } label: { Label("Tidy", systemImage: "wand.and.stars").labelStyle(.titleAndIcon) }
+                        .help("Go through your watched folders and Documents now (nothing moves until you approve)")
                         .disabled(store.planning)
-                        .confirmationDialog("Tidy everything now?", isPresented: $confirmTidy) {
-                            Button("Look and Suggest") { store.makePlan() }
+                        .confirmationDialog("Tidy everything?", isPresented: $confirmTidy) {
+                            Button("Tidy") { store.makePlan() }
                             Button("Cancel", role: .cancel) {}
                         } message: {
                             Text("Neatly will read every loose file in your watched folders and Documents, which can take a few minutes. Nothing moves until you approve it.")
@@ -164,21 +173,25 @@ struct ActivityView: View {
     @ViewBuilder var content: some View {
         let batches = store.batches
         if batches.isEmpty {
-            ContentUnavailableView("Nothing tidied yet", systemImage: "tray",
-                                   description: Text("New files in your watched folders show up here."))
+            if store.filter.isEmpty {
+                ContentUnavailableView("Nothing tidied yet", systemImage: "tray",
+                                       description: Text("New files in your watched folders show up here."))
+            } else { ContentUnavailableView.search(text: store.filter) }
         } else {
             // A scroll view, not a List: a List's rows jump when they grow; this animates opening smoothly.
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     ForEach(batches) { b in
-                        DisclosureGroup(isExpanded: Binding(get: { expanded.contains(b.id) },
+                        // One file is the whole story: say it on the line, nothing to open.
+                        if b.entries.count == 1 { SingleRow(entry: b.entries[0], batch: b).padding(.vertical, 4) }
+                        else { DisclosureGroup(isExpanded: Binding(get: { expanded.contains(b.id) },
                                                             set: { on in if on { expanded.insert(b.id) } else { expanded.remove(b.id) } })) {
                             ForEach(b.entries) { EntryRow(entry: $0) }
                         } label: {
                             BatchHeader(batch: b, open: expanded.contains(b.id))
                         }
                         .disclosureGroupStyle(RowDisclosure())
-                        .padding(.vertical, 4)
+                        .padding(.vertical, 4) }
                         Divider().padding(.leading, 42)
                     }
                 }
@@ -186,7 +199,7 @@ struct ActivityView: View {
             }
             .onAppear {
                 // Open the newest batch so the latest change is visible at a glance.
-                if !seeded, let first = batches.first(where: { !$0.isCorrection }) { expanded.insert(first.id); seeded = true }
+                if !seeded, let first = batches.first(where: { !$0.isCorrection && !$0.allUndone && $0.entries.count > 1 }) { expanded.insert(first.id); seeded = true }
             }
         }
     }
@@ -200,7 +213,7 @@ struct ActorChip: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 6) {
-                icon.frame(width: 18, height: 18)
+                ActorIcon(actor: actor)
                 Text(name)
                 if let count { Text("\(count)").foregroundStyle(.secondary).monospacedDigit() }
             }
@@ -210,8 +223,14 @@ struct ActorChip: View {
         }
         .buttonStyle(.plain).pointerStyle(.link)
     }
+}
+
+/// Who: Neatly's sparkle, you, or an AI app's logo. The same everywhere in Activity.
+struct ActorIcon: View {
+    let actor: String?
+    var body: some View { icon.frame(width: 18, height: 18) }
     @ViewBuilder var icon: some View {
-        switch actor?.lowercased() {
+        switch actor.map(Store.who) {
         case nil: Image(systemName: "person.2.fill").font(.system(size: 10)).foregroundStyle(.white).frame(width: 18, height: 18).background(Color.gray, in: Circle())
         case "watch": Image(systemName: "sparkles").font(.system(size: 9, weight: .semibold)).foregroundStyle(.white).frame(width: 18, height: 18).background(Color.accentColor, in: Circle())
         case "you": Image(systemName: "person.fill").font(.system(size: 9)).foregroundStyle(.white).frame(width: 18, height: 18).background(Color.blue, in: Circle())
@@ -243,21 +262,15 @@ struct BatchHeader: View {
     @Environment(Store.self) var store
     let batch: Store.Batch
     var open = false
-    var tint: Color {
-        switch batch.tone { case .neatly: .accentColor; case .you: .blue; case .agent: .purple; case .correction: .orange; case .undone: .gray }
-    }
     var body: some View {
         HStack(spacing: 12) {
-            ZStack {
-                Circle().fill(tint.gradient).frame(width: 30, height: 30)
-                Image(systemName: batch.symbol).font(.system(size: 13, weight: .semibold)).foregroundStyle(.white)
-            }
+            BatchIcon(batch: batch)
             VStack(alignment: .leading, spacing: 2) {
                 Text(batch.title).font(.body.weight(.semibold)).strikethrough(batch.allUndone)
                 Text(batch.subtitle).font(.callout).foregroundStyle(.secondary).lineLimit(2)
             }
             Spacer(minLength: 12)
-            Text(batch.time.formatted(.relative(presentation: .named))).font(.callout).foregroundStyle(.secondary)
+            When(time: batch.time)
             if batch.undoable > 0 {
                 Button(batch.undoable == 1 ? "Undo" : "Undo All") { store.undoBatch(batch) }
                     .help("Put \(batch.undoable == 1 ? "it" : "all \(batch.undoable)") back where \(batch.undoable == 1 ? "it was" : "they were")")
@@ -267,6 +280,77 @@ struct BatchHeader: View {
                 .padding(.leading, 10)   // breathing room: Undo All must not sit on the open/close arrow
         }
         .padding(.vertical, 6)
+    }
+}
+
+/// The round mark at the start of a line: an agent shows its own logo.
+struct BatchIcon: View {
+    let batch: Store.Batch
+    var tint: Color {
+        switch batch.tone { case .neatly: .accentColor; case .you: .blue; case .agent: .purple; case .correction: .orange; case .undone: .gray }
+    }
+    var body: some View {
+        if batch.tone == .agent {
+            ActorIcon(actor: batch.actor).scaleEffect(30 / 18).frame(width: 30, height: 30)
+        } else {
+            ZStack {
+                Circle().fill(tint.gradient).frame(width: 30, height: 30)
+                Image(systemName: batch.symbol).font(.system(size: 13, weight: .semibold)).foregroundStyle(.white)
+            }
+        }
+    }
+}
+
+/// "8 minutes ago", kept true while the window stays open.
+struct When: View {
+    let time: Date
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 30)) { t in
+            Text(Store.ago(time, now: t.date)).font(.callout).foregroundStyle(.secondary).lineLimit(1).fixedSize()
+        }
+    }
+}
+
+/// "fw9.pdf → Form W-9.pdf": what the file was called, quietly, then what it is.
+struct NameChange: View {
+    let entry: JournalEntry
+    var body: some View {
+        Group {
+            if entry.undone { Text(entry.oldName).strikethrough() }
+            else if entry.renamed { Text("\(Text(entry.oldName).foregroundStyle(.secondary).fontWeight(.regular)) \(Text("→").foregroundStyle(.secondary)) \(Text(entry.name))") }
+            else { Text(entry.name) }
+        }
+        .truncationMode(.middle)
+    }
+}
+
+/// A change of one file, on one line.
+struct SingleRow: View {
+    @Environment(Store.self) var store
+    let entry: JournalEntry, batch: Store.Batch
+    var detail: String {
+        if entry.undone { return "Undone · back in \(Store.pathBar(entry.from))" }
+        if entry.isCorrection { return "You moved it to \(Store.pathBar(entry.to)). Neatly learns from this" }
+        let who = Store.whoName(entry.actor)
+        return entry.moved ? "\(who) moved it to \(Store.pathBar(entry.to))" : "\(who) renamed it in \(Store.pathBar(entry.to))"
+    }
+    var body: some View {
+        HStack(spacing: 12) {
+            BatchIcon(batch: batch)
+            VStack(alignment: .leading, spacing: 2) {
+                NameChange(entry: entry).font(.body.weight(.semibold)).lineLimit(2)
+                Text(detail).font(.callout).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+            }
+            Spacer(minLength: 12)
+            When(time: entry.time)
+            if !entry.undone && !entry.isCorrection { Button("Undo") { store.undo(entry) }.help("Put it back where it was") }
+            Color.clear.frame(width: 24, height: 1)   // lines up with the open/close arrows
+        }
+        .padding(.vertical, 6)
+        .contentShape(.rect)
+        .onTapGesture(count: 2) { store.reveal(entry.undone ? entry.from : entry.to) }
+        .contextMenu { EntryMenu(entry: entry) }
+        .help(entry.why ?? "")
     }
 }
 
@@ -280,8 +364,7 @@ struct EntryRow: View {
             FileIcon(path: entry.undone ? entry.from : entry.to, size: 28).opacity(entry.undone ? 0.4 : 1)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
-                    Text(entry.undone ? entry.oldName : entry.name).strikethrough(entry.undone)
-                        .lineLimit(1).truncationMode(.middle)
+                    NameChange(entry: entry).lineLimit(1)
                     ChangeBadge(entry: entry)
                 }
                 ForEach(changes, id: \.self) { Text($0).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle) }
@@ -304,7 +387,6 @@ struct EntryRow: View {
         if entry.undone { return ["Undone · back in \(Store.pathBar(entry.from))"] }
         if entry.isCorrection { return ["You moved it to \(Store.pathBar(entry.to))"] }
         var out: [String] = []
-        if entry.renamed { out.append("Renamed from “\(entry.oldName)”") }
         if entry.moved { out.append("Moved to \(Store.pathBar(entry.to)), from \(entry.oldFolder)") }
         return out
     }
@@ -430,9 +512,12 @@ struct SpaceView: View {
                 }
             }
             if let s = store.space {
-                if !s.folders.isEmpty {
+                let folders = s.folders.filter { store.matches(($0.path as NSString).lastPathComponent) }
+                let buckets = s.reclaimable.filter { b in b.top.contains { store.matches(($0.path as NSString).lastPathComponent) } || store.filter.isEmpty }
+                if folders.isEmpty && buckets.isEmpty && !store.filter.isEmpty { ContentUnavailableView.search(text: store.filter) }
+                if !folders.isEmpty {
                     SwiftUI.Section("Biggest folders") {
-                        ForEach(s.folders, id: \.path) { f in
+                        ForEach(folders, id: \.path) { f in
                             Button { store.loadSpace(f.path) } label: {
                                 HStack {
                                     Image(systemName: "folder.fill").foregroundStyle(.blue)
@@ -448,9 +533,9 @@ struct SpaceView: View {
                         }
                     }
                 }
-                ForEach(s.reclaimable, id: \.name) { b in
+                ForEach(buckets, id: \.name) { b in
                     SwiftUI.Section {
-                        ForEach(b.top, id: \.path) { e in
+                        ForEach(b.top.filter { store.matches(($0.path as NSString).lastPathComponent) }, id: \.path) { e in
                             HStack {
                                 FileIcon(path: e.path, size: 18)
                                 VStack(alignment: .leading, spacing: 1) {
@@ -508,15 +593,19 @@ struct SpaceView: View {
 struct RulesView: View {
     @Environment(Store.self) var store
     var body: some View {
-        // One page for why things go where they go: your rules first (they always win), then what Neatly
-        // learned from you (MemoryView), then the preset underneath and how well it's doing.
+        // One page for why things go where they go: your rules first (they always win), then the defaults
+        // under them, then what Neatly learned from you, folded away (MemoryView). Search covers all of it.
         Form {
-            SwiftUI.Section { AIEditBanner() }
+            let searching = !store.filter.isEmpty
+            let rules = store.rules.filter { store.matches($0.description, $0.toFolder) }
+            let suggested = store.suggestions.filter { store.matches($0.description) }
             SwiftUI.Section {
-                if store.rules.isEmpty && store.suggestions.isEmpty {
+                if searching && rules.isEmpty && suggested.isEmpty {
+                    Text("No rule mentions “\(store.filter)”.").foregroundStyle(.secondary)
+                } else if store.rules.isEmpty && store.suggestions.isEmpty {
                     Text("None yet. Use Tell Neatly, or “Always Do This” on a file.").foregroundStyle(.secondary)
                 }
-                ForEach(store.suggestions, id: \.id) { s in
+                ForEach(suggested, id: \.id) { s in
                     HStack {
                         Image(systemName: "lightbulb").foregroundStyle(.yellow).frame(width: 20)
                         VStack(alignment: .leading, spacing: 2) {
@@ -528,7 +617,7 @@ struct RulesView: View {
                         Button("Add") { store.accept(s) }
                     }
                 }
-                ForEach(store.rules) { r in
+                ForEach(rules) { r in
                     HStack {
                         Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.accentColor).frame(width: 20)
                         Text(r.description)
@@ -541,15 +630,18 @@ struct RulesView: View {
             } header: {
                 Text("Your rules")
             }
-            WhenFullSection()
+            if !searching {
+                WhenFullSection()
+                SwiftUI.Section {
+                    PresetSection()
+                    AccuracyRow()
+                } header: {
+                    Text("Defaults")
+                }
+            }
             // What Neatly learned on its own: your words, your moves, what it does alone, what you skipped.
             MemoryView()
-            SwiftUI.Section {
-                PresetSection()
-                AccuracyRow()
-            } header: {
-                Text("Defaults")
-            }
+            if !searching { SwiftUI.Section { AIEditRow() } }
         }
         .formStyle(.grouped)
         .onAppear { store.loadEval() }
@@ -732,14 +824,14 @@ struct SuggestionsView: View {
     @Environment(Store.self) var store
     var body: some View {
         if let p = store.pending, !p.items.isEmpty {
-            PlanList(plan: p, approve: "Approve", onCancel: nil)
+            PlanList(whole: p, approve: "Approve", onCancel: nil, filter: store.filter)
         } else {
             ContentUnavailableView {
                 Label("Nothing to review", systemImage: "checkmark.circle")
             } description: {
                 Text("Neatly handles what it's sure about by itself. Anything else shows up here.")
             } actions: {
-                Button("Look at Everything") { store.makePlan() }.disabled(store.planning)
+                Button("Tidy…") { store.makePlan() }.disabled(store.planning)
             }
         }
     }
@@ -764,16 +856,16 @@ struct ChangeBadge: View {
     }
 }
 
-/// The scheduled full look, in the sidebar: when the next one is, how often (a menu), and Look Now.
+/// Auto Tidy (the scheduled look), in the sidebar: when the next one is, how often (a menu), and Run Now.
 struct LookRow: View {
     @Environment(Store.self) var store
     static let choices: [(String, Double)] = [("Every hour", 1), ("Every 3 hours", 3), ("Every 6 hours", 6), ("Every 12 hours", 12), ("Once a day", 24), ("Never", 0)]
 
     var body: some View {
         Menu {
-            Button("Look Now") { store.lookNow() }.disabled(store.looking)
+            Button("Run Now") { store.lookNow() }.disabled(store.looking)
             Divider()
-            Picker("Full look", selection: Binding(get: { store.settings.lookHours }, set: { v in store.update { $0.lookHours = v } })) {
+            Picker("Auto Tidy", selection: Binding(get: { store.settings.lookHours }, set: { v in store.update { $0.lookHours = v } })) {
                 ForEach(Self.choices, id: \.1) { Text($0.0).tag($0.1) }
             }
             .pickerStyle(.inline)
@@ -783,7 +875,7 @@ struct LookRow: View {
             HStack(spacing: 8) {
                 Image(systemName: "arrow.triangle.2.circlepath").foregroundStyle(.secondary).frame(width: 18)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("Full look")
+                    Text("Auto Tidy")
                     Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer()
@@ -793,48 +885,48 @@ struct LookRow: View {
             .contentShape(.rect)
         }
         .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
-        .help("Neatly looks over your watched folders again on this schedule, so new rules apply to older files. With Only While Charging, it waits until your Mac is plugged in and keeps it awake only while it looks.")
+        .help("Neatly goes over your watched folders again on this schedule, so new rules apply to older files. With Only While Charging, it waits until your Mac is plugged in and keeps it awake only while it looks.")
         .pointerStyle(.link)
     }
 
     var detail: String {
         let h = store.settings.lookHours
         guard h > 0 else { return "Off" }
-        let every = h >= 24 ? "daily" : "every \(Int(h))h"
-        if store.looking { return "Looking now…" }
+        if store.looking { return "Tidying…" }
         let waiting = store.settings.lookOnlyCharging && !store.onCharger
-        guard let last = store.lastLook else { return waiting ? "\(every) · waiting for charger" : "\(every) · soon" }
+        guard let last = store.lastLook else { return waiting ? "Waiting for charger" : "Soon" }
         let next = last.time.addingTimeInterval(h * 3600)
         let left = next.timeIntervalSinceNow
-        if left <= 60 { return waiting ? "\(every) · waiting for charger" : "\(every) · soon" }
+        if left <= 60 { return waiting ? "Waiting for charger" : "Soon" }
         let mins = Int(left / 60)
-        return "\(every) · next in " + (mins >= 60 ? "\(mins / 60)h \(mins % 60)m" : "\(mins)m")
+        return "Next in " + (mins >= 60 ? "\(mins / 60)h \(mins % 60)m" : "\(mins)m")
     }
 }
 
-/// Tell Neatly: a floating chat bubble on every page. A sentence becomes a rule, shown before it is saved.
-struct TellBubble: View {
+/// Opens Tell Neatly, from the strip at the bottom of every page.
+struct TellButton: View {
+    @Binding var open: Bool
+    var body: some View {
+        Button { withAnimation(.spring(duration: 0.3)) { open = true } } label: {
+            Label("Tell Neatly", systemImage: "bubble.left.fill").padding(.horizontal, 4).padding(.vertical, 2)
+        }
+        .buttonStyle(.glassProminent)
+        .keyboardShortcut("t", modifiers: [.command])
+        .help("Say where things go, in your own words (⌘T)")
+    }
+}
+
+/// Tell Neatly: a floating chat on every page. A sentence becomes a rule, shown before it is saved.
+struct TellPanel: View {
     /// A different everyday example each launch, so it reads as "anything you like", not one case.
     static let hint = ["Receipts go in Finance", "Put tax forms in Taxes", "Lecture slides go in School",
                        "Boarding passes go in Travel", "Where's my lease?", "Tidy my Desktop", "Undo that"].randomElement()!
 
     @Environment(Store.self) var store
-    @State var open = false
+    @Binding var open: Bool
     @FocusState var focused: Bool
 
     var body: some View {
-        if open { panel.transition(.scale(scale: 0.85, anchor: .bottomTrailing).combined(with: .opacity)) }
-        else {
-            Button { withAnimation(.spring(duration: 0.3)) { open = true } } label: {
-                Label("Tell Neatly", systemImage: "bubble.left.fill").padding(.horizontal, 4).padding(.vertical, 2)
-            }
-            .buttonStyle(.glassProminent)
-            .keyboardShortcut("t", modifiers: [.command])
-            .help("Say where things go, in your own words (⌘T)")
-        }
-    }
-
-    var panel: some View {
         @Bindable var store = store
         return VStack(spacing: 0) {
             HStack {
@@ -859,7 +951,7 @@ struct TellBubble: View {
             }
             Divider()
             HStack(spacing: 8) {
-                TextField(TellBubble.hint, text: $store.tellText)
+                TextField(TellPanel.hint, text: $store.tellText)
                     .textFieldStyle(.plain).focused($focused)
                     .onSubmit { store.tellSend() }
                 Button { store.tellSend() } label: { Image(systemName: "arrow.up.circle.fill").font(.title2) }

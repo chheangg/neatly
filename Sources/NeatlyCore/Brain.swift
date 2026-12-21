@@ -25,7 +25,10 @@ public struct Judgment: Codable, Sendable, Equatable {
 public protocol Decider: Sendable {
     var name: String { get }
     func judge(_ card: FileCard) async throws -> Judgment
+    /// Only a name, asked again when `judge` gave none for a file whose name says nothing.
+    func title(_ card: FileCard) async -> String?
 }
+extension Decider { public func title(_ card: FileCard) async -> String? { nil } }
 
 /// Picks the decider: rules first, then the on-device model, then heuristics.
 public struct Brain: Sendable {
@@ -69,6 +72,10 @@ public struct Brain: Sendable {
                 j.confidence = min(j.confidence, school ? 0.8 : 0.5)
             }
         }
+        // "Finance" is the model's catch-all for paper with an amount on it. If the file says what it is at the top, believe the file.
+        if j.source == "model", j.category == .finance {
+            if let said = Self.saysItIs(card) { j.category = said }
+        }
         // The person's own resume / transcript / ID is a personal record, whatever the model called it.
         let s = card.stem.lowercased()
         if j.category != .personal, ["resume", "résumé", "transcript", "passport", "i-20", "i20", "visa", "birth certificate"].contains(where: s.contains),
@@ -84,6 +91,12 @@ public struct Brain: Sendable {
             j.topic = s.contains("resume") || s.contains("cv") || (card.textSnippet ?? "").lowercased().contains("resume") ? "Resumes" : j.topic
         }
         return j
+    }
+
+    /// What a paper calls itself, in its name or first lines ("INVOICE INV-2291…").
+    static func saysItIs(_ card: FileCard) -> Category? {
+        let head = HeuristicDecider.spaced(card.stem + " " + String((card.textSnippet ?? "").prefix(120)))
+        return Vocabulary.documentKinds.first { $0.phrases.contains { HeuristicDecider.hasWords(head, $0) } }?.kind
     }
 
     public func judge(_ card: FileCard) async -> Judgment {
@@ -107,6 +120,11 @@ public struct Brain: Sendable {
             if model != nil { j.modelDeclined = true }
         }
         j.title = NameQuality.usableTitle(j.title, replacing: card)
+        // The model sometimes sorts a file but forgets to name it: ask once more, for the name alone.
+        if j.title == nil, j.source == "model", card.nameBadness >= NameQuality.renameThreshold, card.kind != .image, card.kind != .video,
+           (card.textSnippet ?? "").count >= 20 {
+            j.title = NameQuality.usableTitle(await model?.title(card), replacing: card)
+        }
         cache?.put(card, j)
         return Self.adjust(j, card)
     }
@@ -247,8 +265,20 @@ struct ModelJudgment {
     var confidence: Double
 }
 
+@Generable
+struct ModelTitle {
+    @Guide(description: "What this document is, as a file name of 2 to 6 words: who or what, then the key detail (place, month, number). Only facts from the text. No extension.")
+    var title: String
+}
+
 struct FoundationDecider: Decider {
     var name: String { "apple-foundation-model" }
+
+    func title(_ card: FileCard) async -> String? {
+        guard let text = card.textSnippet else { return nil }
+        let session = LanguageModelSession(instructions: "You name a person's documents so they can find them later, like \"Boarding Pass – SFO to HND\" or \"Lease – 221 Mission St\". Never invent facts.")
+        return (try? await session.respond(to: "Text: \(text.prefix(900))", generating: ModelTitle.self))?.content.title
+    }
 
     func judge(_ card: FileCard) async throws -> Judgment {
         let session = LanguageModelSession(instructions: ModelDecider.instructions)

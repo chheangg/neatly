@@ -14,14 +14,21 @@ struct MemoryView: View {
     @State var newKind = "subject"
     @State var newName = ""
     @State var newWords = ""
+    @State var open: Set<String> = []
 
     var vocabURL: URL { store.engine.paths.home.appendingPathComponent("vocabulary.json") }
 
+    /// Does the search match anything here? (No empty heading when it doesn't.)
+    var found: Bool {
+        wordRows.contains { store.matches($0.title, $0.detail) } || corrections.contains { store.matches($0.userPath, $0.neatlyPath) }
+            || trust.contains { store.matches(label($0.key)) } || skipped.contains { store.matches($0) }
+    }
+
     var body: some View {
-        // Sits inside the Rules page's Form: what Neatly learned, below the rules people wrote.
-        Group {
-            SwiftUI.Section {
-                ForEach(wordRows, id: \.id) { r in
+        // Sits inside the Rules page's Form: one section, each part folded, so the page starts with the person's rules.
+        if store.filter.isEmpty || found { SwiftUI.Section {
+            part("words", "Your words", "Subjects, group names and words to ignore", wordRows.filter { store.matches($0.title, $0.detail) }) { rows in
+                ForEach(rows, id: \.id) { r in
                     LabeledContent {
                         Button { remove(r) } label: { Image(systemName: "minus.circle") }.buttonStyle(.borderless).pointerStyle(.link).help("Remove")
                     } label: {
@@ -40,13 +47,11 @@ struct MemoryView: View {
                     }
                     Button("Add") { add() }.disabled(newName.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
-            } header: { Text("Your words") } footer: {
-                Text("Subjects gather files into one folder (“glbh” → Global Health). Group names split crowded folders (“lab” → Labs). Download sites like Canvas or Discord only carry files, so they never decide a folder.").foregroundStyle(.secondary)
+                Text("Subjects gather files into one folder (“glbh” → Global Health). Group names split crowded folders (“lab” → Labs). Download sites like Canvas or Discord only carry files, so they never decide a folder.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
-
-            SwiftUI.Section("Learned from your moves") {
-                if corrections.isEmpty { Text("When you move a file Neatly placed, it shows up here. Two alike and Neatly changes its mind.").foregroundStyle(.secondary) }
-                ForEach(Array(corrections.prefix(30).enumerated()), id: \.offset) { _, c in
+            part("moves", "Your moves", "Move a file Neatly placed, twice alike, and it changes its mind", corrections.filter { store.matches($0.userPath, $0.neatlyPath) }) { rows in
+                ForEach(Array(rows.prefix(30).enumerated()), id: \.offset) { _, c in
                     LabeledContent {
                         Text(c.time, format: .relative(presentation: .named)).foregroundStyle(.secondary)
                     } label: {
@@ -55,10 +60,8 @@ struct MemoryView: View {
                     }
                 }
             }
-
-            SwiftUI.Section {
-                if trust.isEmpty { Text("Nothing yet. Each time you keep or undo what Neatly did, it learns here.").foregroundStyle(.secondary) }
-                ForEach(trust, id: \.key) { t in
+            part("trust", "What it does by itself", "Keeping a change makes it bolder; undoing makes it ask first", trust.filter { store.matches(label($0.key)) }) { rows in
+                ForEach(rows, id: \.key) { t in
                     LabeledContent {
                         HStack(spacing: 10) {
                             Text(status(t)).foregroundStyle(.secondary)
@@ -71,13 +74,9 @@ struct MemoryView: View {
                         Text("kept \(t.keeps) · undone \(t.undos)")
                     }
                 }
-            } header: { Text("What Neatly does by itself") } footer: {
-                Text("Keeping what Neatly did makes it bolder for that kind of file; undoing makes it ask first.").foregroundStyle(.secondary)
             }
-
-            SwiftUI.Section {
-                if skipped.isEmpty { Text("Suggestions you uncheck are never offered again. None yet.").foregroundStyle(.secondary) }
-                ForEach(skipped, id: \.self) { k in
+            part("skipped", "Suggestions you skipped", "Unchecked once, never offered again", skipped.filter { store.matches($0) }) { rows in
+                ForEach(rows, id: \.self) { k in
                     let (src, folder) = parseSkip(k)
                     LabeledContent {
                         Button("Suggest Again") { store.engine.journal.undismiss(k); reload() }.buttonStyle(.bordered).controlSize(.small).pointerStyle(.link)
@@ -86,17 +85,29 @@ struct MemoryView: View {
                         Text("Not to \(Store.folderBar(folder))")
                     }
                 }
-            } header: { Text("Suggestions you skipped") }
-
-            SwiftUI.Section("Files") {
-                LabeledContent("Neatly keeps everything in") {
+            }
+            if store.filter.isEmpty {
+                LabeledContent("Files it has read", value: "\(store.engine.journal.judgmentCount())")
+                LabeledContent("Kept in") {
                     Button(tilde(store.engine.paths.home.path)) { NSWorkspace.shared.activateFileViewerSelecting([store.engine.paths.home]) }.buttonStyle(.link)
                 }
-                LabeledContent("Files it has read", value: "\(store.engine.journal.judgmentCount())")
             }
+        } header: { Text("What Neatly learned") }
+        .onAppear(perform: reload) }
+    }
 
+    /// One folded part: its name, what it's for, how many. While searching, parts with a match open and the rest go away.
+    @ViewBuilder func part<T, C: View>(_ id: String, _ title: String, _ detail: String, _ rows: [T], @ViewBuilder content: @escaping ([T]) -> C) -> some View {
+        let searching = !store.filter.isEmpty
+        if !searching || !rows.isEmpty {
+            DisclosureGroup(isExpanded: Binding(get: { searching || open.contains(id) }, set: { on in if on { open.insert(id) } else { open.remove(id) } })) {
+                content(rows)
+            } label: {
+                LabeledContent {
+                    Text(rows.isEmpty ? "None yet" : "\(rows.count)").foregroundStyle(.secondary).monospacedDigit()
+                } label: { Text(title); Text(detail) }
+            }
         }
-        .onAppear(perform: reload)
     }
 
     // MARK: data
@@ -121,7 +132,8 @@ struct MemoryView: View {
     }
 
     func status(_ t: (key: String, keeps: Int, undos: Int)) -> String {
-        if t.key.hasPrefix("folder:") { return t.keeps > 0 ? "Makes them alone" : "Asks first" }
+        if store.settings.trust == .ask { return "Always asks" }
+        if t.key.hasPrefix("folder:") { return t.keeps > 0 || store.settings.trust == .bold ? "Makes them alone" : "Asks first" }
         let base = store.settings.trust.baseThreshold
         let need = max(0.4, min(0.98, base + 0.08 * Double(t.undos) - 0.02 * Double(min(t.keeps, 10))))
         return "Acts alone when \(Int(need * 100))% sure"
@@ -197,28 +209,16 @@ struct AIRecommended: View {
     }
 }
 
-/// The best way to change Neatly is to say it to an AI: a connected one (Claude, Cursor…) sees every rule,
-/// word and preset and can edit them all; Tell Neatly turns a sentence into a rule. Shown on top of Rules and Memory.
-struct AIEditBanner: View {
+/// Any of this can be changed by saying it to a connected AI. One quiet row, at the end of Rules.
+struct AIEditRow: View {
     @Environment(Store.self) var store
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .top, spacing: 10) {
-                Image(systemName: "sparkles").font(.title2).foregroundStyle(Color.accentColor).frame(width: 28)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("Best way to change this: ask an AI").font(.headline)
-                    Text("A connected AI like Claude can read and edit everything here (rules, your words, presets) from one sentence, like “keep tax forms by year”. Or use Tell Neatly. Editing by hand works too.")
-                        .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            HStack(spacing: 8) {
-                Button { store.showConnect = true } label: { Label("Connect AI", systemImage: "link") }
-                    .buttonStyle(.glassProminent).pointerStyle(.link)
-                Spacer()
-                AIRecommended()
-            }
-            .padding(.leading, 38)
+        LabeledContent {
+            Button("Connect AI") { store.showConnect = true }.pointerStyle(.link)
+        } label: {
+            Text("Rather just say it?")
+            Text("A connected AI like Claude can change everything on this page. So can Tell Neatly.")
         }
-        .padding(.vertical, 4)
+        AIRecommended()
     }
 }

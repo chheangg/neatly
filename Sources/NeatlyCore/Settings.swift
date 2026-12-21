@@ -2,9 +2,10 @@ import Foundation
 
 /// How bold Neatly is. Maps to a confidence threshold; per-kind trust shifts it (see Trust.swift).
 public enum TrustLevel: String, Codable, Sendable, CaseIterable {
-    case careful, balanced, bold
+    /// `ask`: nothing moves by itself, ever ("Ask me first").
+    case ask, careful, balanced, bold
     public var baseThreshold: Double {
-        switch self { case .careful: 0.85; case .balanced: 0.7; case .bold: 0.55 }
+        switch self { case .ask: 1; case .careful: 0.85; case .balanced: 0.7; case .bold: 0.55 }
     }
 }
 

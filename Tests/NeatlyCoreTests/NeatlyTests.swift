@@ -1555,3 +1555,74 @@ struct SubjectDecider: Decider {
         #expect(Insights.appName("Google-Chrome-universal.dmg") == "googlechrome")
     }
 }
+
+/// The model as it failed in review: it sorts, calls everything "Finance" or "Travel", and forgets the name.
+struct VagueDecider: Decider {
+    var name: String { "test" }
+    var again: String?
+    func judge(_ card: FileCard) async throws -> Judgment {
+        Judgment(title: nil, category: (card.textSnippet ?? "").contains("Flight") ? .travel : .finance, topic: nil, confidence: 0.95, source: "model")
+    }
+    func title(_ card: FileCard) async -> String? { again }
+}
+
+@Suite struct ReviewFixTests {
+    static let lease = "Residential Lease Agreement Landlord: Maple Court Tenant: Sam. Rent: $1,850 per month."
+
+    @Test func unsureFilesGoToTheFolderNamedForThemNotLoose() async throws {
+        let sb = try Sandbox(decider: VagueDecider())
+        for d in ["Travel", "Home", "Invoices"] { try FileManager.default.createDirectory(at: sb.path("Documents/\(d)"), withIntermediateDirectories: true) }
+        try sb.file("Downloads/ticket for spring.txt", "Flight UA 1532 SFO to LIS, March 14")
+        try sb.file("Downloads/maple court.txt", Self.lease)
+        try sb.file("Downloads/logo refresh.txt", "INVOICE 2291 Bill to: Sam. Amount due: $400")
+        let plan = await sb.plan()
+        func folder(_ n: String) -> String? { plan.items.first { $0.source.hasSuffix(n) }.map { URL(fileURLWithPath: $0.destination).deletingLastPathComponent().lastPathComponent } }
+        #expect(folder("ticket for spring.txt") == "Travel")
+        #expect(folder("maple court.txt") == "Home")
+        #expect(folder("logo refresh.txt") == "Invoices")
+        #expect(plan.items.filter { !$0.source.hasSuffix("logo refresh.txt") }.allSatisfy { !$0.auto }, "a guess by folder name is only suggested")
+    }
+
+    @Test func neighboursWithAHomeDontJoinANewGroup() async throws {
+        let sb = try Sandbox(decider: VagueDecider())
+        try sb.file("Documents/Receipts/Bike receipt.txt", "x")
+        for i in 1...4 { try sb.file("Downloads/store receipt \(i).txt", "Receipt. Total $\(i)0.00 paid") }
+        try sb.file("Downloads/insurance card.txt", "AUTO INSURANCE Policy number: 7740 premium $90")
+        let plan = await sb.plan(["Downloads/insurance card.txt"])
+        #expect(!plan.items.contains { $0.source.contains("receipt") }, "\(plan.items.map(\.destination))")
+    }
+
+    @Test func anInvoiceIsNotAnElectricBill() async throws {
+        let sb = try Sandbox(decider: VagueDecider(again: "Pixel Design Bill"))
+        for m in ["November", "December"] { try sb.file("Documents/Home/Electric Bill \(m).txt", "x") }
+        try sb.file("Documents/Invoices/Northwind 37904.txt", "x")
+        try sb.file("Downloads/Untitled 2.txt", "INVOICE INV-2291 Pixel Design. Bill to: Sam. Amount due: $400.00")
+        #expect(await sb.plan().items.first?.destination.contains("/Documents/Invoices/") == true)
+    }
+
+    @Test func leftAloneFoldersAreNotAGuessEither() async throws {
+        let sb = try Sandbox(decider: VagueDecider())
+        var travel = sb.path("Documents/Travel")
+        try FileManager.default.createDirectory(at: travel, withIntermediateDirectories: true)
+        try (travel as NSURL).setResourceValue([SafetyPolicy.ignoreTag], forKey: .tagNamesKey); travel.removeAllCachedResourceValues()
+        try sb.file("Downloads/ticket for spring.txt", "Flight UA 1532 SFO to LIS, March 14")
+        #expect(await sb.plan().items.allSatisfy { !$0.destination.contains("/Travel/") })
+    }
+
+    @Test func aForgottenNameIsAskedForOnceMore() async throws {
+        let sb = try Sandbox(decider: VagueDecider(again: "Lease – Maple Court"))
+        try sb.file("Downloads/document (12).txt", Self.lease)
+        try sb.file("Downloads/maple court.txt", Self.lease + " Signed.")
+        let plan = await sb.plan()
+        #expect(plan.items.first { $0.source.hasSuffix("(12).txt") }?.destination.hasSuffix("/Lease – Maple Court.txt") == true)
+        #expect(plan.items.first { $0.source.hasSuffix("maple court.txt") }?.renames != true, "good names stay")
+    }
+
+    @Test func askMeFirstNeverMovesAnythingAlone() {
+        let t = Trust(journal: nil)
+        for ruled in [true, false] {
+            #expect(!t.allows(category: .taxes, renames: true, moves: true, newFolder: false, confidence: 1, level: .ask, ruled: ruled))
+        }
+        #expect(t.allows(category: .taxes, renames: true, moves: true, newFolder: false, confidence: 0.8, level: .balanced, ruled: false))
+    }
+}

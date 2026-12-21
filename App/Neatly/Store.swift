@@ -24,7 +24,8 @@ final class Store {
     var progress: (done: Int, total: Int, stage: String) = (0, 0, "")
     var serviceRunning = false
     var error: String?
-    var filter = ""
+    /// The search box. NEATLY_FILTER fills it at launch (screenshots).
+    var filter = ProcessInfo.processInfo.environment["NEATLY_FILTER"] ?? ""
     /// Show only what one actor did ("watch" = Neatly, "you", or an agent's name). nil = everyone.
     var actorFilter: String?
 
@@ -270,11 +271,13 @@ final class Store {
         var subtitle: String {
             if isCorrection { return "Neatly learns from this: it asks before doing those again" }
             let live = entries.filter { !$0.undone }
-            let renamed = live.filter(\.renamed).count
+            // Lead with the best part: a name that said nothing and what it became.
+            if let r = live.first(where: \.renamed) {
+                return "\(r.oldName) → \(r.name)" + (entries.count > 1 ? ", and \(entries.count - 1) more" : "")
+            }
             let folders = Dictionary(grouping: live.filter(\.moved), by: \.folder).sorted { $0.value.count > $1.value.count }.map(\.key)
             var parts: [String] = []
             if !folders.isEmpty { parts.append("into " + folders.prefix(3).joined(separator: ", ") + (folders.count > 3 ? " +\(folders.count - 3) more" : "")) }
-            if renamed > 0 { parts.append("\(renamed) renamed") }
             if live.count < entries.count { parts.append("\(entries.count - live.count) undone") }
             return parts.isEmpty ? "Nothing left to undo" : parts.joined(separator: " · ")
         }
@@ -287,7 +290,10 @@ final class Store {
             if var last = out.last,
                (e.planId != nil && e.planId == last.entries.last?.planId) ||
                (e.planId == nil && last.entries.last?.planId == nil && last.actor == e.actor && last.isCorrection == e.isCorrection
-                && last.entries.last!.time.timeIntervalSince(e.time) < 600) {
+                && last.entries.last!.time.timeIntervalSince(e.time) < 600) ||
+               // Neatly works one file at a time, each its own plan: what it did within the hour reads as one line.
+               (Self.who(e.actor) == "watch" && Self.who(last.actor) == "watch" && last.isCorrection == e.isCorrection
+                && last.entries.allSatisfy(\.undone) == e.undone && last.entries.last!.time.timeIntervalSince(e.time) < 3600) {
                 last.entries.append(e); out[out.count - 1] = last
             } else {
                 out.append(Batch(id: e.planId.map { "\($0)-\(e.id)" } ?? e.id, actor: e.actor, time: e.time, entries: [e]))
@@ -459,6 +465,16 @@ final class Store {
         return out
     }
 
+    /// "just now", "8 minutes ago". Seconds are noise, and go stale between refreshes.
+    static func ago(_ d: Date, now: Date = Date()) -> String {
+        now.timeIntervalSince(d) < 60 ? "just now" : d.formatted(.relative(presentation: .named))
+    }
+
+    /// Does the search box match any of these?
+    func matches(_ texts: String?...) -> Bool {
+        filter.isEmpty || texts.contains { $0?.localizedCaseInsensitiveContains(filter) == true }
+    }
+
     /// Tidy: the background suggestions open instantly; a full look only when there are none (or asked).
     func tidy() {
         let p = engine.plans.pending()
@@ -466,6 +482,7 @@ final class Store {
     }
 
     func makePlan(onlyNew: Bool = false) {
+        guard !planning else { return }
         planning = true
         let engine = engine
         Task.detached {

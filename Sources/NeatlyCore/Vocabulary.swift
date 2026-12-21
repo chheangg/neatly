@@ -36,6 +36,13 @@ public enum Vocabulary {
     /// Hard evidence of money: an amount, or a document that is about money by kind. Soft words ("budget",
     /// "cost", "sales") also show up in plans and reports, so they don't make a file a money record.
     public static let strongMoneyPattern: String = #"(?i)([$€£¥៛]\s?\d|\d[\d,.]*\s?(usd|khr|eur|riel)\b|\b(invoice|receipt|subtotal|amount due|bill to|tax|taxes|bank|statement|premium|payroll|salary|refund|transaction|deposit|loan|insurance|account number|purchase order)\b)"#
+    /// What a paper calls itself in its first lines, for when the model only says "Finance": a lease is about a home.
+    public static let documentKinds: [(kind: Category, phrases: [String])] = [
+        (.home, ["lease agreement", "rental agreement", "tenancy agreement"]),
+        (.invoices, ["invoice"]),
+        (.receipts, ["receipt"]),
+        (.taxes, ["tax return", "w-2", "w-9", "1099", "1040"]),
+    ]
     /// Signs a file is coursework (used when a money label had no money in it).
     public static let schoolPattern: String = #"(?i)\b(lecture|syllabus|homework|midterm|final exam|exam|quiz|course|professor|prof\.|assignment|problem set|study guide|study sheet|discussion|semester|quarter|due date|proof|theorem|lab report|reading)\b"#
 
