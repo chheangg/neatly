@@ -78,7 +78,7 @@ public struct Settings: Codable, Sendable, Equatable {
             documentsDir: p("Documents"), downloadsDir: p("Downloads"), desktopDir: p("Desktop"),
             picturesDir: p("Pictures"), moviesDir: p("Movies"), musicDir: p("Music"),
             graceSeconds: 300, trust: .balanced, groupThreshold: 3, paused: false, brain: "auto",
-            style: .auto, maxDepth: 2, steady: true, lookHours: 3, lookOnlyCharging: true, watchSince: nil, preset: "default")
+            style: .auto, maxDepth: 2, steady: true, lookHours: 3, lookOnlyCharging: false, watchSince: nil, preset: "default")
     }
 
     /// Directories Neatly may move files into or out of. Nothing outside these is ever touched.
