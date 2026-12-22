@@ -95,3 +95,39 @@ public enum NameQuality {
         return t
     }
 }
+
+/// The date printed on a money paper (receipt, invoice, statement). Only those: a date in other papers can be a
+/// birth date, which doesn't belong in a file name. "12/05/2026" is skipped: day and month can't be told apart.
+public enum PaperDate {
+    static let kinds: Set<Category> = [.receipts, .invoices, .finance]
+    private static let month = "(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*"
+    private static let shapes = [(#"\b"# + month + #"\.? (\d{1,2})(?:st|nd|rd|th)?,? (20\d{2})\b"#, [1, 2, 3]),
+                                 (#"\b(\d{1,2}) "# + month + #"\.?,? (20\d{2})\b"#, [2, 1, 3]),
+                                 (#"\b(20\d{2})-(\d{2})-(\d{2})\b"#, [2, 3, 1])]
+
+    static func of(_ card: FileCard, category: Category) -> Date? {
+        guard kinds.contains(category), let text = card.textSnippet.map({ String($0.prefix(600)) }) else { return nil }
+        let ns = text as NSString
+        var best: (at: Int, date: Date)?
+        for (pattern, order) in shapes {
+            guard let m = try! NSRegularExpression(pattern: pattern, options: .caseInsensitive).firstMatch(in: text, range: NSRange(location: 0, length: ns.length)),
+                  m.range.location < best?.at ?? .max else { continue }
+            let part = order.map { ns.substring(with: m.range(at: $0)) }
+            let months = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
+            guard let mo = Int(part[0]) ?? months.firstIndex(of: part[0].prefix(3).lowercased()).map({ $0 + 1 }),
+                  let day = Int(part[1]), let year = Int(part[2]) else { continue }
+            let c = DateComponents(calendar: Calendar(identifier: .gregorian), timeZone: .current, year: year, month: mo, day: day, hour: 12)
+            if c.isValidDate, let d = c.date { best = (m.range.location, d) }
+        }
+        return best?.date
+    }
+
+    /// "Lyft Receipt Dec 2026" → "Lyft Receipt Dec 2 2026"; "Lyft Receipt" → "Lyft Receipt – Dec 2 2026". Nil when the date adds nothing.
+    static func tellApart(_ title: String, card: FileCard, category: Category) -> String? {
+        guard let date = of(card, category: category), title.range(of: #"\d{4}-\d{2}-\d{2}"#, options: .regularExpression) == nil else { return nil }
+        let full = DateFormatter.neatly("MMM d yyyy").string(from: date)
+        let named = title.replacingOccurrences(of: #"(?i)\b"# + month + #"\.?( \d{1,2},?)? 20\d{2}\b"#, with: full, options: .regularExpression)
+        let out = named == title && !title.contains(full) ? "\(title) – \(full)" : named
+        return out == title ? nil : out
+    }
+}

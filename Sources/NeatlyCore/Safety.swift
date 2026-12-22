@@ -206,18 +206,25 @@ public struct SafetyPolicy: Sendable {
         return nil
     }
 
-    /// "Invoice.pdf" → "Invoice 2.pdf" → "Invoice 3.pdf"… until free.
-    public static func freeURL(_ url: URL) -> URL {
+    /// "Invoice.pdf" → "Invoice 2.pdf" → "Invoice 3.pdf"… until free, on disk and in `reserved` (names a plan already
+    /// gave out). A number we added keeps counting: "Invoice 2.pdf" next to "Invoice.pdf" → "Invoice 3.pdf", not "Invoice 2 2.pdf".
+    public static func freeURL(_ url: URL, reserved: Set<String> = []) -> URL {
         let fm = FileManager.default
-        if !fm.fileExists(atPath: url.path) { return url }
+        let taken = { (u: URL) in reserved.contains(u.path) || fm.fileExists(atPath: u.path) }
+        if !taken(url) { return url }
         let dir = url.deletingLastPathComponent()
-        let stem = url.deletingPathExtension().lastPathComponent
         let ext = url.pathExtension
-        for n in 2...9999 {
-            let name = ext.isEmpty ? "\(stem) \(n)" : "\(stem) \(n).\(ext)"
-            let candidate = dir.appendingPathComponent(name)
-            if !fm.fileExists(atPath: candidate.path) { return candidate }
+        let named = { (stem: String) in dir.appendingPathComponent(ext.isEmpty ? stem : "\(stem).\(ext)") }
+        var stem = url.deletingPathExtension().lastPathComponent
+        var first = 2
+        if let r = stem.range(of: #" [1-9]\d{0,2}$"#, options: .regularExpression), let n = Int(stem[r].dropFirst()), n >= 2,
+           taken(named(String(stem[..<r.lowerBound]))) {
+            stem = String(stem[..<r.lowerBound]); first = n + 1
         }
-        return dir.appendingPathComponent("\(stem) \(UUID().uuidString.prefix(6))" + (ext.isEmpty ? "" : ".\(ext)"))
+        for n in first...9999 {
+            let candidate = named("\(stem) \(n)")
+            if !taken(candidate) { return candidate }
+        }
+        return named("\(stem) \(UUID().uuidString.prefix(6))")
     }
 }

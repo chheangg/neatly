@@ -117,7 +117,12 @@ public struct Brain: Sendable {
         var j: Judgment
         if let model, let m = try? await model.judge(card) { j = m } else {
             j = fallback.heuristic(card)
-            if model != nil { j.modelDeclined = true }
+            if let model {
+                j.modelDeclined = true
+                // It wouldn't sort the file, but it may still name it: "Lyft Receipt" beats "Receipt – 2026-12-02".
+                if card.nameBadness >= NameQuality.renameThreshold, card.kind != .image, card.kind != .video, (card.textSnippet ?? "").count >= 20,
+                   let named = NameQuality.usableTitle(await model.title(card), replacing: card) { j.title = named }
+            }
         }
         j.title = NameQuality.usableTitle(j.title, replacing: card)
         // The model sometimes sorts a file but forgets to name it: ask once more, for the name alone.
@@ -192,7 +197,8 @@ public struct HeuristicDecider: Decider {
 
     /// Best-effort readable name without a model: category + source + date.
     static func titleGuess(_ card: FileCard, category: Category) -> String? {
-        let date = DateFormatter.neatly("yyyy-MM-dd").string(from: card.created ?? card.modified ?? Date())
+        // A receipt is from the day printed on it, not the day it was downloaded.
+        let date = DateFormatter.neatly("yyyy-MM-dd").string(from: PaperDate.of(card, category: category) ?? card.created ?? card.modified ?? Date())
         if card.kind == .image, category == .screenshots { return nil } // screenshot names carry the date already
         // Not the file's first line: without a model that is often a name, a birth date or a diagnosis
         // ("Patient Maria Gonzalez DOB..."), which doesn't belong in a file name.

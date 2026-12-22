@@ -349,11 +349,14 @@ public struct Planner: Sendable {
                let a = Insights.sha256(src), a == Insights.sha256(dest) {
                 dest = URL(fileURLWithPath: template("{downloads}/Duplicates", card: card)).appendingPathComponent(card.name)
             }
-            let clashes = FileManager.default.fileExists(atPath: dest.path) && dest.path != card.path
-            dest = SafetyPolicy.freeURL(dest)
-            while reserved.contains(dest.path) {
-                dest = SafetyPolicy.freeURL(dest.deletingLastPathComponent().appendingPathComponent(dest.deletingPathExtension().lastPathComponent + " 2" + (card.ext.isEmpty ? "" : ".\(card.ext)")))
+            // Two different papers, one name ("Lyft Receipt Dec 2026"): the paper's own date tells them apart better than a "2".
+            let taken = { (u: URL) in u.path != card.path && (reserved.contains(u.path) || FileManager.default.fileExists(atPath: u.path)) }
+            if renames, taken(dest), let t = j.title, let better = PaperDate.tellApart(t, card: card, category: j.category) {
+                let dated = dest.deletingLastPathComponent().appendingPathComponent(better + (card.ext.isEmpty ? "" : ".\(card.ext)"))
+                if !taken(dated) { dest = dated }
             }
+            let clashes = FileManager.default.fileExists(atPath: dest.path) && dest.path != card.path
+            dest = SafetyPolicy.freeURL(dest, reserved: reserved)
             reserved.insert(dest.path)
             let newFolder = !FileManager.default.fileExists(atPath: targetDir)
             var why = home?.why ?? []
@@ -579,7 +582,8 @@ public struct Trust: Sendable {
 
     public func threshold(category: Category, action: String, level: TrustLevel) -> Double {
         let t = (try? journal?.trust(Self.key(category, action))) ?? nil
-        let undos = Double(t?.undos ?? 0), keeps = Double(min(t?.keeps ?? 0, 10))
+        // The last 20 times count, not every undo ever: see Journal.recentUndos.
+        let undos = Double(min(t?.undos ?? 0, journal?.recentUndos(category.rawValue, action) ?? 0)), keeps = Double(min(t?.keeps ?? 0, 10))
         return max(0.4, min(0.98, level.baseThreshold + 0.08 * undos - 0.02 * keeps))
     }
 

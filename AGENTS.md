@@ -104,6 +104,12 @@ about once more (`Decider.title`). In the app one verb means one thing: "Tidy" =
 the scheduled look, "Review" = pending. Trust words live in `TrustLevel.label`, shared by onboarding and Settings.
 Search works on every page; approving while searching only touches the listed items.
 
+Names that collide (ReceiptNameTests): two different papers with one title are told apart by the date printed on them
+(`PaperDate`, money papers only: other dates can be birth dates), then by a number; `SafetyPolicy.freeURL(_:reserved:)` is
+the only place that numbers names ("X 2" → "X 3", never "X 2 2"). When the model declines to sort a file it is still asked
+for a name. Trust goes by the last 20 times a kind of action was done (`Journal.recentUndos`), not every undo ever, so
+one bad batch fades. The sidebar's Auto Tidy row ticks by itself and says what the last look did.
+
 ## How Neatly decides: five signals (read this before adding a rule)
 
 1. **The person said so**: their rules, plan options, and learned homes from their corrections. Always win.

@@ -144,6 +144,23 @@ public final class Journal: @unchecked Sendable {
     }
 
 
+    /// How often the person took this kind of action back, out of the last `window` times it was done.
+    /// Old undos fade as newer ones are kept, so one bad batch doesn't make Neatly timid forever.
+    public func recentUndos(_ category: String, _ op: String, window: Int = 20) -> Int {
+        lock.lock(); defer { lock.unlock() }
+        var undone = 0, oldest = 0.0
+        try? run("SELECT COALESCE(SUM(undone),0), COALESCE(MIN(time),0) FROM (SELECT undone, time FROM actions WHERE category=? AND op=? ORDER BY time DESC LIMIT ?)",
+                 [category, op, window]) { s in undone = Int(sqlite3_column_int(s, 0)); oldest = sqlite3_column_double(s, 1) }
+        // A file the person moved or renamed again afterwards is taking it back too.
+        var corrected = 0
+        try? run("SELECT neatly_path, user_path FROM corrections WHERE category=? AND time>=?", [category, oldest]) { s in
+            guard let a = sqlite3_column_text(s, 0), let b = sqlite3_column_text(s, 1) else { return }
+            let renamedOnly = (String(cString: a) as NSString).deletingLastPathComponent == (String(cString: b) as NSString).deletingLastPathComponent
+            if renamedOnly == (op == "rename") { corrected += 1 }
+        }
+        return undone + corrected
+    }
+
     // MARK: Judgment cache (see JudgmentCache)
 
     func judgment(_ key: String) -> String? {

@@ -511,6 +511,24 @@ struct Sandbox {
         #expect(!sb.exists("Downloads/Screenshots"), "nested folders Neatly made are all removed")
     }
 
+    @Test func oldUndosFadeAsNewMovesAreKept() throws {
+        let sb = try Sandbox()
+        let j = sb.engine.journal, trust = Trust(journal: j)
+        func act(_ n: Int, at t: Double, undone: Bool) throws {
+            for i in 0..<n {
+                try j.record(JournalEntry(id: Executor.newId(), planId: nil, time: Date(timeIntervalSince1970: t + Double(i)), op: "move",
+                                          from: "/a", to: "/b", actor: "test", category: "School", undone: undone))
+                try j.bumpTrust(Trust.key(.school, "move"), keep: undone ? 0 : 1, undo: undone ? 1 : 0)
+            }
+        }
+        try act(80, at: 1000, undone: true)
+        #expect(trust.threshold(category: .school, action: "move", level: .balanced) >= 0.95, "a bad batch: ask first")
+        try act(10, at: 2000, undone: false)
+        #expect(trust.threshold(category: .school, action: "move", level: .balanced) >= 0.95, "half of the last 20 were undone: still asks")
+        try act(10, at: 3000, undone: false)
+        #expect(trust.threshold(category: .school, action: "move", level: .balanced) <= 0.7, "20 kept in a row: trusted again")
+    }
+
     @Test func undoLowersTrust() async throws {
         let sb = try Sandbox()
         let trust = Trust(journal: sb.engine.journal)
@@ -1624,5 +1642,68 @@ struct VagueDecider: Decider {
             #expect(!t.allows(category: .taxes, renames: true, moves: true, newFolder: false, confidence: 1, level: .ask, ruled: ruled))
         }
         #expect(t.allows(category: .taxes, renames: true, moves: true, newFolder: false, confidence: 0.8, level: .balanced, ruled: false))
+    }
+}
+
+/// Names every receipt after its shop and month, or (declines) won't sort at all but can still name.
+struct ShopDecider: Decider {
+    var name: String { "test" }
+    var declines = false
+    var named: String? = "Lyft Receipt Dec 2026"
+    func judge(_ card: FileCard) async throws -> Judgment {
+        if declines { throw NeatlyError.badArgument("declined") }
+        return Judgment(title: named, category: .receipts, topic: nil, confidence: 0.95, source: "model")
+    }
+    func title(_ card: FileCard) async -> String? { named }
+}
+
+@Suite struct ReceiptNameTests {
+    func names(_ sb: Sandbox) async -> [String] { await sb.plan().items.map { URL(fileURLWithPath: $0.destination).lastPathComponent }.sorted() }
+    func receipts(_ sb: Sandbox, _ days: [String]) throws {
+        try sb.file("Documents/Receipts/Bike receipt.txt", "x")
+        for (i, d) in days.enumerated() { try sb.file("Downloads/receipt (\(i + 3)).txt", "Lyft Receipt \(d) Total $1\(i).20 Visa 4417") }
+    }
+
+    @Test func sameShopSameMonthIsToldApartByItsDay() async throws {
+        let sb = try Sandbox(decider: ShopDecider())
+        try receipts(sb, ["Dec 2, 2026", "Dec 9, 2026", "Dec 14, 2026"])
+        let got = await names(sb)
+        #expect(Set(got).count == 3 && got.contains("Lyft Receipt Dec 2026.txt"), "\(got)")
+        #expect(got.filter { $0.range(of: #"Dec \d+ 2026\.txt$"#, options: .regularExpression) != nil }.count == 2, "\(got)")
+    }
+
+    @Test func sameDayCountsUpInsteadOfTwoTwo() async throws {
+        let sb = try Sandbox(decider: ShopDecider(named: "Lyft Receipt"))
+        try sb.file("Documents/Receipts/Lyft Receipt.txt", "an older one")
+        try receipts(sb, ["", "", "", ""])
+        #expect(await names(sb) == (2...5).map { "Lyft Receipt \($0).txt" })
+    }
+
+    @Test func withoutTheModelAReceiptIsFromTheDayPrintedOnIt() async throws {
+        let sb = try Sandbox()
+        try receipts(sb, ["Dec 2, 2026", "9 December 2026", "2026-11-18"])
+        #expect(await names(sb) == ["Receipt – 2026-11-18.txt", "Receipt – 2026-12-02.txt", "Receipt – 2026-12-09.txt"])
+    }
+
+    @Test func aFileTheModelWontSortStillGetsARealName() async throws {
+        let sb = try Sandbox(decider: ShopDecider(declines: true, named: "Lyft Ride Receipt"))
+        try receipts(sb, ["Dec 2, 2026"])
+        #expect(await names(sb) == ["Lyft Ride Receipt.txt"])
+    }
+
+    @Test func onlyMoneyPapersLendTheirDate() throws {
+        let sb = try Sandbox()
+        var card = try #require(FileInspector.card(for: try sb.file("Downloads/scan.txt", "x"))); card.textSnippet = "Patient Maria Gonzalez DOB May 4, 2001"
+        #expect(PaperDate.of(card, category: .health) == nil && PaperDate.of(card, category: .personal) == nil)
+        card.textSnippet = "Receipt 12/05/2026 Feb 31, 2026"
+        #expect(PaperDate.of(card, category: .receipts) == nil, "unclear or impossible dates are not used")
+    }
+
+    @Test func aNumberThatBelongsToTheNameStays() throws {
+        let sb = try Sandbox()
+        let two = try sb.file("Downloads/Chapter 2.txt", "x")
+        #expect(SafetyPolicy.freeURL(two).lastPathComponent == "Chapter 2 2.txt")
+        try sb.file("Downloads/Chapter.txt", "x")
+        #expect(SafetyPolicy.freeURL(two).lastPathComponent == "Chapter 3.txt")
     }
 }

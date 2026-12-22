@@ -214,8 +214,7 @@ extension Planner {
                 if let b = timeBucket(for: t.folder, category: j.category, preset: preset), depth(of: t.folder) >= 1 {
                     t.folder += "/" + Preset.bucketName(b, date: card.created ?? card.modified ?? Date())
                 }
-                var dest = SafetyPolicy.freeURL(URL(fileURLWithPath: t.folder).appendingPathComponent(card.name))
-                while reserved.contains(dest.path) { dest = SafetyPolicy.freeURL(dest.deletingLastPathComponent().appendingPathComponent("2 " + dest.lastPathComponent)) }
+                let dest = SafetyPolicy.freeURL(URL(fileURLWithPath: t.folder).appendingPathComponent(card.name), reserved: reserved)
                 reserved.insert(dest.path)
                 items.append(PlanItem(
                     id: String(items.count + 1), source: card.path, destination: dest.path, renames: false, moves: true,
@@ -244,8 +243,7 @@ extension Planner {
                       // Every folder has its own "pfp.png" / "notes.md": a pattern, not a better home.
                       !FileManager.default.fileExists(atPath: better.folder + "/" + card.name) else { continue }
                 if SafetyPolicy.isCloudOnly(f) && !SafetyPolicy.inICloud(URL(fileURLWithPath: better.folder)) { continue }
-                var dest = SafetyPolicy.freeURL(URL(fileURLWithPath: better.folder).appendingPathComponent(card.name))
-                while reserved.contains(dest.path) { dest = SafetyPolicy.freeURL(dest.deletingLastPathComponent().appendingPathComponent("2 " + dest.lastPathComponent)) }
+                let dest = SafetyPolicy.freeURL(URL(fileURLWithPath: better.folder).appendingPathComponent(card.name), reserved: reserved)
                 reserved.insert(dest.path)
                 items.append(PlanItem(id: String(items.count + 1), source: card.path, destination: dest.path, renames: false, moves: true,
                                       newFolder: false, category: j.category, topic: j.topic, confidence: min(0.9, better.score * 0.75),
@@ -264,8 +262,7 @@ extension Planner {
                       let theirs = Subjects.of(f.deletingPathExtension().lastPathComponent), theirs != mine else { continue }
                 let r = policy.refusal(for: f); guard r == nil || r == SafetyPolicy.cloudOnly else { continue }
                 let home = siblings.first { Subjects.of($0) == theirs }.map { parent + "/" + $0 } ?? parent
-                var dest = SafetyPolicy.freeURL(URL(fileURLWithPath: home).appendingPathComponent(f.lastPathComponent))
-                while reserved.contains(dest.path) { dest = SafetyPolicy.freeURL(dest.deletingLastPathComponent().appendingPathComponent("2 " + dest.lastPathComponent)) }
+                let dest = SafetyPolicy.freeURL(URL(fileURLWithPath: home).appendingPathComponent(f.lastPathComponent), reserved: reserved)
                 reserved.insert(dest.path)
                 items.append(PlanItem(id: String(items.count + 1), source: canonical(f.path), destination: dest.path, renames: false, moves: true,
                                       newFolder: false, category: .school, topic: theirs, confidence: 0.75, decidedBy: "subject",

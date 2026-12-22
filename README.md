@@ -9,7 +9,8 @@ It sorts your Mac by itself with <b>Apple Intelligence</b>, right on your Mac, a
 
 <p align="center"><img src="design/illustration.svg" width="900" alt="A messy Downloads folder on the left; on the right the same files renamed and filed into Taxes, Receipts, Personal and School folders"></p>
 
-<p align="center"><a href="design/neatly-launch.mp4">Watch the demo (86 s)</a></p>
+<p align="center"><a href="design/neatly-launch.mp4"><img src="design/launch.gif" width="800" alt="Neatly in 35 seconds: a messy Downloads folder, one rule told to Claude, then Apple Intelligence names and files everything while you work"></a></p>
+<p align="center"><a href="design/neatly-launch.mp4"><b>▶ Watch with sound (35 s)</b></a><br><sub>Music: <a href="https://www.scottbuckley.com.au/library/the-illusionist/">“The Illusionist” by Scott Buckley</a>, released under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, edited</sub></p>
 
 <p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="design/app/activity-dark.png"><img src="design/app/activity.png" width="800" alt="Neatly’s Activity page: document (12).pdf became Residential Lease Agreement.pdf, fw9.pdf became Form W-9.pdf; each line says whether Claude, Neatly or you did it, with Undo"></picture></p>
 

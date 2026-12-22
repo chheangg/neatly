@@ -859,10 +859,14 @@ struct ChangeBadge: View {
 /// Auto Tidy (the scheduled look), in the sidebar: when the next one is, how often (a menu), and Run Now.
 struct LookRow: View {
     @Environment(Store.self) var store
+    /// Ticks on its own: the countdown has to move even when nothing else on the page changes.
+    @State private var now = Date()
+    private let clock = Timer.publish(every: 20, on: .main, in: .common).autoconnect()
     static let choices: [(String, Double)] = [("Every hour", 1), ("Every 3 hours", 3), ("Every 6 hours", 6), ("Every 12 hours", 12), ("Once a day", 24), ("Never", 0)]
 
     var body: some View {
         Menu {
+            if let last { Text("\(last), \(store.lastLook!.time.formatted(date: .abbreviated, time: .shortened))") }
             Button("Run Now") { store.lookNow() }.disabled(store.looking)
             Divider()
             Picker("Auto Tidy", selection: Binding(get: { store.settings.lookHours }, set: { v in store.update { $0.lookHours = v } })) {
@@ -877,6 +881,7 @@ struct LookRow: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Auto Tidy")
                     Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    if let last { Text(last).font(.caption).foregroundStyle(.tertiary).lineLimit(1) }
                 }
                 Spacer()
                 if store.looking { ProgressView().controlSize(.mini) }
@@ -887,6 +892,13 @@ struct LookRow: View {
         .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
         .help("Neatly goes over your watched folders again on this schedule, so new rules apply to older files. With Only While Charging, it waits until your Mac is plugged in and keeps it awake only while it looks.")
         .pointerStyle(.link)
+        .onReceive(clock) { now = $0 }
+    }
+
+    /// What the last look did, so a quiet one doesn't seem like nothing happened.
+    var last: String? {
+        guard let l = store.lastLook, store.settings.lookHours > 0 else { return nil }
+        return "Last: \(l.tidied) of \(l.looked) moved"
     }
 
     var detail: String {
@@ -896,7 +908,7 @@ struct LookRow: View {
         let waiting = store.settings.lookOnlyCharging && !store.onCharger
         guard let last = store.lastLook else { return waiting ? "Waiting for charger" : "Soon" }
         let next = last.time.addingTimeInterval(h * 3600)
-        let left = next.timeIntervalSinceNow
+        let left = next.timeIntervalSince(max(now, last.time))
         if left <= 60 { return waiting ? "Waiting for charger" : "Soon" }
         let mins = Int(left / 60)
         return "Next in " + (mins >= 60 ? "\(mins / 60)h \(mins % 60)m" : "\(mins)m")
