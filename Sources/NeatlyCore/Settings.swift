@@ -69,6 +69,10 @@ public struct Settings: Codable, Sendable, Equatable {
     public var watchSince: Date?
     /// Built-in defaults bundle: default | student | professional | minimal (see Presets.swift).
     public var preset: String
+    /// Old files too: files from before Neatly arrived are done when sure (not only suggested), loose files at the top of
+    /// Documents get their turn, and pictures, videos and archives with no home go to a folder for their kind (`Leftovers`).
+    /// Off on a new Mac: someone's old files are theirs until they say so.
+    public var sortOld: Bool = false
     /// The person's "when a folder fills up" rules (none by default). See `WhenFull`.
     public var whenFull: [WhenFull] = []
 

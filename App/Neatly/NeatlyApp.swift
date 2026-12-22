@@ -35,6 +35,11 @@ struct SettingsView: View {
         Form {
             Toggle("Watch in the background", isOn: Binding(get: { store.serviceRunning }, set: { store.setStartAtLogin($0) }))
             Toggle("Tidy older files, one at a time", isOn: Binding(get: { store.settings.steady }, set: { v in store.update { $0.steady = v } }))
+            Toggle(isOn: Binding(get: { store.settings.sortOld }, set: { v in store.update { $0.sortOld = v } })) {
+                Text("Sort old files without asking")
+                Text("Files from before Neatly, loose files in Documents you haven't used for a week, and leftover pictures, videos and zips. Undo is in Activity.")
+            }
+            .disabled(!store.settings.steady && store.settings.lookHours == 0)
             Picker("Tidy automatically every", selection: Binding(get: { store.settings.lookHours }, set: { v in store.update { $0.lookHours = v } })) {
                 Text("Hour").tag(1.0)
                 Text("3 hours").tag(3.0)

@@ -144,6 +144,15 @@ public final class Journal: @unchecked Sendable {
     }
 
 
+    /// The person took back what Neatly did to the file at this path: it never does that one alone again.
+    public func wasUndone(_ path: String) -> Bool {
+        let alt = path.hasPrefix("/private/") ? String(path.dropFirst("/private".count)) : "/private" + path
+        lock.lock(); defer { lock.unlock() }
+        var hit = false
+        try? run("SELECT 1 FROM actions WHERE undone=1 AND op IN ('move','rename') AND src IN (?,?) LIMIT 1", [path, alt]) { _ in hit = true }
+        return hit
+    }
+
     /// How often the person took this kind of action back, out of the last `window` times it was done.
     /// Old undos fade as newer ones are kept, so one bad batch doesn't make Neatly timid forever.
     public func recentUndos(_ category: String, _ op: String, window: Int = 20) -> Int {

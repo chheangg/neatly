@@ -404,6 +404,7 @@ enum Tools {
                     ToolParam("preset", "string", "Defaults bundle: a name from the presets tool"),
                     ToolParam("look_hours", "number", "Hours between full looks at the watched folders (0 = never)"),
                     ToolParam("look_only_charging", "boolean", "Full looks wait until the Mac is plugged in"),
+                    ToolParam("sort_old", "boolean", "Also move old files without asking: files from before Neatly, loose Documents files, and leftover pictures, videos and archives"),
                  ], mutates: true) { a, _ in
                 var s = e.settings
                 if let v = a["trust"]?.string { guard let t = TrustLevel(rawValue: v) else { throw NeatlyError.badArgument("trust") }; s.trust = t }
@@ -420,6 +421,7 @@ enum Tools {
                 if let v = a["steady"]?.bool { s.steady = v }
                 if let v = a["look_hours"]?.double { s.lookHours = max(0, v) }
                 if let v = a["look_only_charging"]?.bool { s.lookOnlyCharging = v }
+                if let v = a["sort_old"]?.bool { s.sortOld = v }
                 if let v = a["preset"]?.string { guard Preset.all(dir: e.presetsDir).contains(where: { $0.name == v }) else { throw NeatlyError.badArgument("preset") }; s.preset = v }
                 try e.settingsStore.save(s)
                 return AnyEncodable(s)

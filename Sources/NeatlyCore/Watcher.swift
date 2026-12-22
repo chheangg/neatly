@@ -1,4 +1,5 @@
 import Foundation
+import CoreServices
 
 /// Watches the top level of watched folders and tidies files once they have rested.
 /// Polling (default every 15 s) instead of FSEvents: simpler, robust, cheap at top level.
@@ -36,21 +37,47 @@ public final class Watcher: @unchecked Sendable {
     }
 
     /// Files that were already there before Neatly started watching are the person's to decide:
-    /// look and steady mode only propose them (new arrivals are done when sure).
+    /// look and steady mode only propose them (new arrivals are done when sure), unless `sortOld` says do those too.
+    /// A file whose move the person undid is never moved alone again, whatever the settings.
     func holdingOldFiles(_ plan: Plan) -> Plan {
-        let since = engine.settings.watchSince ?? .distantFuture
+        let s = engine.settings, since = s.watchSince ?? .distantFuture
         var p = plan
-        for i in p.items.indices where p.items[i].auto && Self.added(URL(fileURLWithPath: p.items[i].source)) < since {
-            p.items[i].auto = false
+        for i in p.items.indices where p.items[i].auto {
+            let src = p.items[i].source
+            if engine.journal.wasUndone(src) || (!s.sortOld && Self.added(URL(fileURLWithPath: src)) < since) { p.items[i].auto = false }
         }
         return p
     }
+
+    /// Loose files at the top of Documents that nobody has touched for a week, when `sortOld` is on. Something being
+    /// worked on stays put. A few a day, so Documents never changes all at once.
+    static let documentsPerDay = 10
+    func quietDocuments(now: Date) -> [URL] {
+        let s = engine.settings
+        guard s.sortOld, !s.watchRoots.map(canonical).contains(canonical(s.documentsDir)) else { return [] }
+        if !Calendar.current.isDate(documentsDay, inSameDayAs: now) { documentsDay = now; documentsToday = 0 }
+        guard documentsToday < Self.documentsPerDay else { return [] }
+        let files = (try? FileManager.default.contentsOfDirectory(at: URL(fileURLWithPath: s.documentsDir), includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])) ?? []
+        return files.filter { u in
+            let changed = (try? u.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? now
+            // Finder's "Last opened", not the disk's access date: Neatly reading a file changes that one.
+            let used = MDItemCreateWithURL(nil, u as CFURL).flatMap { MDItemCopyAttribute($0, kMDItemLastUsedDate) as? Date } ?? .distantPast
+            return [changed, Self.added(u), used].allSatisfy { now.timeIntervalSince($0) >= 7 * 24 * 3600 }
+        }
+    }
+    var documentsDay = Date.distantPast, documentsToday = 0
 
     /// Rested: unchanged for the folder's rest time, and in the folder at least that long.
     func hasRested(_ u: URL, now: Date, preset: Preset) -> Bool {
         let rest = engine.settings.restSeconds(for: u.deletingLastPathComponent().path, preset: preset)
         let m = (try? u.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? now
         return now.timeIntervalSince(m) >= rest && now.timeIntervalSince(Self.added(u)) >= rest
+    }
+
+    /// Every loose file `decided` may remember: the watched folders and the top of Documents.
+    func loosePaths() -> Set<String> {
+        let docs = (try? FileManager.default.contentsOfDirectory(at: URL(fileURLWithPath: engine.settings.documentsDir), includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])) ?? []
+        return Set((listing() + docs).map(\.path))
     }
 
     func listing() -> [URL] {
@@ -97,8 +124,7 @@ public final class Watcher: @unchecked Sendable {
         try? engine.plans.save(plan)
         let result = engine.executor().apply(plan, autoOnly: true, actor: "watch")
         for f in files { baseline.insert(f.path); seen[f.path] = nil } // decided once; leftovers are not retried every tick
-        let present = Set(listing().map(\.path))
-        decided = decided.union(files.map(\.path)).union(result.done.map(\.to)).intersection(present)
+        decided = decided.union(files.map(\.path)).union(result.done.map(\.to)).intersection(loosePaths())
         for d in result.done { log("tidied → \(tilde(d.to))") }
         let doneIds = Set(result.done.map(\.item))
         let held = plan.items.filter { !doneIds.contains($0.id) }
@@ -163,7 +189,7 @@ public final class Watcher: @unchecked Sendable {
             let held = plan.items.filter { !doneIds.contains($0.id) && !$0.auto }
             if !held.isEmpty { engine.plans.addPending(held, brain: plan.brain) }
             engine.plans.removePending(sources: Set(plan.items.filter { doneIds.contains($0.id) }.map(\.source)))
-            decided = decided.union(files.map(\.path)).intersection(Set(listing().map(\.path)))
+            decided = decided.union(files.map(\.path)).intersection(loosePaths())
         }
         let summary = LookSummary(time: now, looked: files.count, tidied: tidied, waiting: engine.plans.pending().items.count)
         summary.save(engine)
@@ -182,7 +208,8 @@ public final class Watcher: @unchecked Sendable {
         let preset = Preset.named(s.preset, dir: engine.presetsDir)
         let done = decided
         // Rested files only: a file that just arrived waits its folder's rest time (Desktop 60 min), like any new file.
-        let next = listing()
+        let quiet = quietDocuments(now: now)
+        let next = (listing() + quiet)
             .filter { !done.contains($0.path) && policy.refusal(for: $0) == nil && hasRested($0, now: now, preset: preset) }
             .map { ($0, (try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast) }
             .max { $0.1 < $1.1 }?.0
@@ -195,8 +222,9 @@ public final class Watcher: @unchecked Sendable {
         let held = plan.items.filter { !doneIds.contains($0.id) && !$0.auto }
         if !held.isEmpty { engine.plans.addPending(held, brain: plan.brain) }
         engine.plans.removePending(sources: Set(plan.items.filter { doneIds.contains($0.id) }.map(\.source)))
+        if quiet.contains(where: { $0.path == file.path }) { documentsToday += 1 }
         var d = done; d.insert(file.path)
-        decided = d.intersection(Set(listing().map(\.path)))
+        decided = d.intersection(loosePaths())
         return file.path
     }
 
@@ -232,7 +260,7 @@ public final class Watcher: @unchecked Sendable {
             let result = engine.executor().apply(plan, actor: "when-full")
             log("\(rule.sentence): \(paths.count) files, sorted \(result.done.count)")
             engine.plans.removePending(sources: Set(plan.items.filter { i in result.done.contains { $0.item == i.id } }.map(\.source)))
-            decided = decided.union(batch).union(result.done.map(\.to)).intersection(Set(listing().map(\.path)))
+            decided = decided.union(batch).union(result.done.map(\.to)).intersection(loosePaths())
             baseline.formUnion(batch)
             return result
         }

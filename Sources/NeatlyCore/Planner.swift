@@ -321,6 +321,16 @@ public struct Planner: Sendable {
             }
         }
 
+        // 3c. Still nowhere to go: with "old files too" on, pictures, videos and archives join their kind.
+        var leftovers = Set<String>()
+        if into == nil, style != .flat {
+            for (i, (card, _)) in judged.enumerated() where homes[card.path] == nil && !siblings.contains(card.path) {
+                guard let home = Leftovers.home(for: card, settings: settings, policy: policy), let c = Leftovers.category(card.kind) else { continue }
+                homes[card.path] = home; leftovers.insert(card.path)
+                judged[i].1.category = c; judged[i].1.title = nil; judged[i].1.confidence = 0.95
+            }
+        }
+
         // 4. Build items. A file with no home and a good name is left alone.
         var items: [PlanItem] = []
         var reserved = Set<String>()
@@ -369,7 +379,7 @@ public struct Planner: Sendable {
                 skipped.append(.init(path: card.path, reason: SafetyPolicy.cloudOnly)); continue
             }
             // "Somewhere in Documents" is a guess, not a home: the person decides.
-            let auto = !isSibling && !clashes && !(home?.fallback ?? false) && trust.allows(category: j.category, renames: renames, moves: moves, newFolder: newFolder,
+            let auto = !isSibling && !clashes && !(home?.fallback ?? false) && trust.allows(category: j.category, renames: renames, moves: moves, newFolder: newFolder && !leftovers.contains(card.path),
                                     confidence: confidence, level: settings.trust, ruled: j.source.hasPrefix("rule:"))
             items.append(PlanItem(
                 id: String(items.count + 1), source: card.path, destination: dest.path,

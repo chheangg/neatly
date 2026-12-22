@@ -1707,3 +1707,70 @@ struct ShopDecider: Decider {
         #expect(SafetyPolicy.freeURL(two).lastPathComponent == "Chapter 3.txt")
     }
 }
+
+@Suite struct OldFilesTests {
+    func setUp(_ on: Bool, trust: TrustLevel = .balanced) throws -> (Sandbox, Watcher) {
+        let sb = try Sandbox()
+        var s = sb.s; s.sortOld = on; s.trust = trust; s.watchSince = Date().addingTimeInterval(60)   // everything here is from before Neatly
+        try sb.engine.settingsStore.save(s)
+        let w = Watcher(engine: sb.engine, interval: 1); w.log = { _ in }
+        return (sb, w)
+    }
+    static let day: Double = 24 * 3600
+
+    @Test func offMeansOldFilesAreLeftAlone() async throws {
+        #expect(!Settings.defaults().sortOld, "off on a new Mac")
+        let (sb, w) = try setUp(false)
+        try sb.file("Downloads/funny cat drawing.webp", "x"); try sb.file("Documents/summer trip.png", "x")
+        while await w.steadyStep(now: Date().addingTimeInterval(9 * Self.day)) != nil {}
+        #expect(sb.exists("Downloads/funny cat drawing.webp") && sb.exists("Documents/summer trip.png"))
+    }
+
+    @Test func leftoversGoToTheirKindWithTheirOwnNames() throws {
+        let (sb, _) = try setUp(true)
+        try FileManager.default.createDirectory(at: sb.path("Downloads/Photos"), withIntermediateDirectories: true)
+        let policy = SafetyPolicy(allowedRoots: sb.s.allowedRoots), later = Date().addingTimeInterval(2 * Self.day)
+        func home(_ f: String, _ now: Date) throws -> String? {
+            Leftovers.home(for: FileInspector.card(for: try sb.file(f, "x")), settings: sb.s, policy: policy, now: now)?.folder
+        }
+        #expect(try home("Desktop/funny cat drawing.webp", later) == canonical(sb.path("Downloads/Photos").path), "their own folder")
+        #expect(try home("Downloads/launch cut.mp4", later) == canonical(sb.path("Movies").path))
+        #expect(try home("Downloads/old export.zip", later) == canonical(sb.path("Downloads").path) + "/Archives")
+        #expect(try home("Downloads/notes to self.txt", later) == nil, "papers aren't guessed")
+        #expect(try home("Downloads/funny dog drawing.webp", Date()) == nil, "not on its first day")
+        #expect(try home("Documents/Trips/beach day.png", later) == nil, "only loose files")
+    }
+
+    @Test func aWatchedOldFileIsDoneAndUndoSticks() async throws {
+        let (sb, w) = try setUp(true)
+        try sb.file("Documents/Invoices/Acme invoice 2280.txt", "Invoice. Amount due $40")
+        try sb.file("Downloads/Acme invoice 2291.txt", "Invoice. Amount due $45")
+        let later = Date().addingTimeInterval(3 * 3600)
+        _ = await w.look(now: later)
+        #expect(sb.exists("Documents/Invoices/Acme invoice 2291.txt"), "old, sure, and the person said go")
+        _ = try sb.engine.executor().undo(nil)
+        #expect(sb.exists("Downloads/Acme invoice 2291.txt"))
+        _ = await w.look(now: later); _ = await w.steadyStep(now: later)
+        #expect(sb.exists("Downloads/Acme invoice 2291.txt"), "taken back once: never moved alone again")
+    }
+
+    @Test func quietDocumentsOnlyAndAFewADay() async throws {
+        let (sb, w) = try setUp(true)
+        for i in 1...14 { try sb.file("Documents/loose thought \(i).txt", "x") }
+        #expect(w.quietDocuments(now: Date()).isEmpty, "used this week: stays put")
+        let later = Date().addingTimeInterval(9 * Self.day)
+        var steps = 0
+        while await w.steadyStep(now: later) != nil, steps < 40 { steps += 1 }
+        #expect(steps == Watcher.documentsPerDay)
+        while await w.steadyStep(now: later.addingTimeInterval(Self.day)) != nil, steps < 40 { steps += 1 }
+        #expect(steps == 14, "the rest the next day, each once")
+    }
+
+    @Test func askMeFirstStillAsks() async throws {
+        let (sb, w) = try setUp(true, trust: .ask)
+        try sb.file("Documents/Invoices/Acme invoice 2280.txt", "Invoice. Amount due $40")
+        try sb.file("Downloads/Acme invoice 2291.txt", "Invoice. Amount due $45")
+        _ = await w.look(now: Date().addingTimeInterval(3 * 3600))
+        #expect(sb.exists("Downloads/Acme invoice 2291.txt"))
+    }
+}

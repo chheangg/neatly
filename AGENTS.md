@@ -56,6 +56,7 @@ Never call bare `swift`: `~/.swiftly` shims a broken toolchain. Use `scripts/swi
 | `Vocabulary.swift` | All word lists (stopwords, carriers, synonyms, abbreviations, subjects, group names, version words). General only; the person's own words merge from `vocabulary.json` (live reload) |
 | `Chat.swift` | The app's Tell Neatly box: `ChatIntent.of` sorts a sentence into rule / find / why / undo / tidy / leave alone; `engine.chat` answers with at most one button and changes nothing. Tools `chat`, `leave_alone` (neatly-ignore tag; protects everything inside a folder) |
 | `Tell.swift` | "Tell Neatly": a sentence → a rule draft (on-device model + sentence parser), folder resolved against the person's folders; `Planner.tidy(for:)` = what a rule moves now (folders too). Tool `tell`. "Everything in X goes into Y" makes a `fromFolder` rule (moves the folder's contents) |
+| `Leftovers.swift` | With `sortOld` on: a folder for loose pictures, videos and archives that fit nowhere |
 | `Service.swift` | `WatchService`: install/uninstall the login LaunchAgent |
 | `Settings.swift` | `Settings`, `FolderStyle`, `PlanOptions`, `TrustLevel`, `AppPaths` (`NEATLY_HOME`) |
 
@@ -110,6 +111,12 @@ the only place that numbers names ("X 2" → "X 3", never "X 2 2"). When the mod
 for a name. Trust goes by the last 20 times a kind of action was done (`Journal.recentUndos`), not every undo ever, so
 one bad batch fades. The sidebar's Auto Tidy row ticks by itself and says what the last look did.
 
+Old files (`settings.sortOld`, off on a new Mac; Settings → "Sort old files without asking"; `set sort_old=`): files from
+before `watchSince` are done when sure instead of only suggested; loose files at the top of Documents that are a week
+unused get a steady-mode turn (10 a day); pictures, videos and archives that fit nowhere for a day join their kind
+(`Leftovers.swift`: by type, name kept). Papers with no home are still left alone, and folder moves are still never
+automatic. A file whose move was undone is never moved alone again (`Journal.wasUndone`), with this on or off.
+
 ## How Neatly decides: five signals (read this before adding a rule)
 
 1. **The person said so**: their rules, plan options, and learned homes from their corrections. Always win.
@@ -120,7 +127,7 @@ one bad batch fades. The sidebar's Auto Tidy row ticks by itself and says what t
 4. **Groups**: 3+ related files form or fill a folder (clusters, splits, version chains), and only when
    they share something real (`groupAgrees`). Structure also shrinks: fold, merge.
 5. **Safety and trust**: never delete/overwrite; act alone only on earned trust; everything else is a
-   proposal; old files, Documents and folder moves are never automatic.
+   proposal; old files and Documents are automatic only with `sortOld` on; folder moves never are.
 
 Word knowledge is data in `Vocabulary.swift` (general) and `<home>/vocabulary.json` (the person's own,
 `vocabulary` tool). Before adding a special case in code, ask whether it is a new word (vocabulary), a
@@ -139,7 +146,7 @@ plus a small budget of fresh ones), so the 3rd chemistry file creates `Chemistry
 the first two. Existing parents are precedent (`Planner.parentNames`: School/Schoolwork/Classes…).
 Personal records (resume, transcript, ID) aggregate into one folder. `misfits` proposes taking out
 files that don't belong and tucking sibling subject folders under one parent. Old files and folder
-moves are only ever proposed, never automatic.
+moves are only ever proposed, never automatic (old files too, unless the person turned `sortOld` on).
 
 Memory lives on disk, not in the model (which is stateless per call): the folders themselves
 (`FolderMap` rescans), `judgments` (cache), `trust` counters, `rules`, and `placements`/`corrections`.
@@ -166,7 +173,7 @@ when a new file arrives.
 Shared presets are someone else's file (`PresetStore.decode`): folders must start with a token and contain
 only plain names (no "..", hidden or absolute), rest times 0–10080 min, watch/rest keys are tokens, the summary
 is cut to one 200-character line (agents read it), and import never replaces a preset you have ("name 2").
-Files that were already there before `watchSince` are only ever proposed by look and steady mode
+Unless `sortOld` is on, files that were already there before `watchSince` are only ever proposed by look and steady mode
 (`Watcher.holdingOldFiles`); new arrivals are done when sure.
 
 Steady mode (`settings.steady`, default on; no schedules, the owner turned overnight off): each idle
